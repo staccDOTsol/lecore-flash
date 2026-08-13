@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 
 # local imports
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rank import estimate_tokens, rank_items, tokenize  # noqa: E402
+from rank import estimate_tokens, rank_items, rank_stored, tokenize  # noqa: E402
 from store import ContextStore, StoreError  # noqa: E402
 
 VERSION = "0.1.0-dogfood"
@@ -82,7 +82,11 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
     top_k = max(1, min(32, top_k))
     budget = body.get("budget_tokens")
     items = APP.store.list_items(tenant, cid)
-    ranked = rank_items(query, items, top_k=top_k)
+    # Prefer bind-time vectors; fall back to the legacy full scan only for
+    # items written before indexing existed.
+    ranked = rank_stored(query, items, top_k=top_k)
+    if ranked is None:
+        ranked = rank_items(query, items, top_k=top_k)
     out_items = []
     used = 0
     for it, score in ranked:
@@ -221,7 +225,9 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
         }
 
     query = _query_from_messages(messages)
-    ranked = rank_items(query, items, top_k=32)
+    ranked = rank_stored(query, items, top_k=32)
+    if ranked is None:
+        ranked = rank_items(query, items, top_k=32)
     # Pack into one system message under budget
     header = (
         "HRR external context (selected memory for this turn; "

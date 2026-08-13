@@ -180,16 +180,26 @@ class ContextStore:
                     existing["last_seen"] = time.time()
                     assigned.append(existing["id"])
                     continue
-                ctx["items"].append(
-                    {
-                        "id": iid,
-                        "text": text_s,
-                        "metadata": meta,
-                        "added_at": time.time(),
-                        "hash": h,
-                        "seen": 1,
-                    }
-                )
+                item = {
+                    "id": iid,
+                    "text": text_s,
+                    "metadata": meta,
+                    "added_at": time.time(),
+                    "hash": h,
+                    "seen": 1,
+                }
+                # Index at WRITE time. Ranking used to re-tokenise and
+                # re-vectorise every item's full text on every query, so a
+                # 99M-word context exceeded the gateway's 10s attach timeout
+                # and recall failed closed. Paying it once here makes a query
+                # a single matmul.
+                try:
+                    from rank import item_vector
+
+                    item["vec"] = item_vector(text_s)
+                except Exception:
+                    pass  # unindexed items fall back to the legacy scan
+                ctx["items"].append(item)
                 assigned.append(iid)
 
             ctx["updated_at"] = time.time()
