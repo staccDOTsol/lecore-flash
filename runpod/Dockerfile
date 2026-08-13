@@ -17,4 +17,9 @@ COPY runpod/start.sh ./start.sh
 RUN chmod +x start.sh
 
 EXPOSE 8000
+# The vllm/vllm-openai base sets ENTRYPOINT ["vllm", "serve"], so a bare CMD is
+# appended as ARGUMENTS to it — the container ran `vllm serve /app/start.sh`
+# and died with "config file at '/app/start.sh' is not a valid JSON file".
+# Clearing the entrypoint is what makes start.sh actually run.
+ENTRYPOINT []
 CMD ["/app/start.sh"]
