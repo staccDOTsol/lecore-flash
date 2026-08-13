@@ -32,6 +32,20 @@ resolve_model_path() {
     # under `set -u` referencing $1 kills the subshell instead of skipping.
     set -- "$cand"/*.safetensors
     [ "$#" -gt 0 ] && [ -e "$1" ] || continue
+    # COMPLETENESS, not existence. A half-finished download leaves config.json
+    # and a few shards, which "at least one safetensors" happily accepts —
+    # vLLM then dies instantly on the missing shards and the only symptom is
+    # 0 bytes VRAM. Shard names encode the total: model-00001-of-00048 -> 48.
+    local first total have
+    first="$(basename "$1")"
+    total="$(printf '%s' "$first" | sed -n 's/.*-of-0*\([0-9][0-9]*\)\.safetensors/\1/p')"
+    if [ -n "$total" ]; then
+      have="$#"
+      if [ "$have" -lt "$total" ]; then
+        echo "!!! $cand is INCOMPLETE: $have/$total shards present" >&2
+        continue
+      fi
+    fi
     printf '%s' "$cand"; return 0
   done
   return 1
