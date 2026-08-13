@@ -74,6 +74,19 @@ def handle_unbind(body: dict) -> Tuple[int, dict]:
     return 200, out
 
 
+def _rank(query: str, items: list, top_k: int):
+    """Bind-time vectors first. Legacy full-scan only for tiny unindexed
+    contexts — on a 99M-word bind the scan misses ATTACH_TIMEOUT and the
+    gateway fail-closes 503 hrr_unavailable."""
+    ranked = rank_stored(query, items, top_k=top_k)
+    if ranked is not None:
+        return ranked
+    nchars = sum(len(it.get("text") or "") for it in items)
+    if nchars > 200_000 or len(items) > 16:
+        return []
+    return rank_items(query, items, top_k=top_k)
+
+
 def handle_recall(body: dict) -> Tuple[int, dict]:
     tenant = body.get("tenant_id")
     cid = body.get("context_id")
@@ -82,11 +95,7 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
     top_k = max(1, min(32, top_k))
     budget = body.get("budget_tokens")
     items = APP.store.list_items(tenant, cid)
-    # Prefer bind-time vectors; fall back to the legacy full scan only for
-    # items written before indexing existed.
-    ranked = rank_stored(query, items, top_k=top_k)
-    if ranked is None:
-        ranked = rank_items(query, items, top_k=top_k)
+    ranked = _rank(query, items, top_k=top_k)
     out_items = []
     used = 0
     for it, score in ranked:
@@ -225,9 +234,7 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
         }
 
     query = _query_from_messages(messages)
-    ranked = rank_stored(query, items, top_k=32)
-    if ranked is None:
-        ranked = rank_items(query, items, top_k=32)
+    ranked = _rank(query, items, top_k=32)
     # Pack into one system message under budget
     header = (
         "HRR external context (selected memory for this turn; "

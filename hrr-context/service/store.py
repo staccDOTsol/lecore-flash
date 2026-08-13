@@ -69,13 +69,22 @@ class ContextStore:
             iid = it.get("id")
             if text is None or str(text) == "" or not iid:
                 continue
-            out.append({
+            kept = {
                 "id": str(iid),
                 "text": str(text),
                 "metadata": it.get("metadata") if isinstance(it.get("metadata"), dict) else {},
                 "added_at": it.get("added_at") or 0,
                 "hash": it.get("hash"),
-            })
+            }
+            # vec is the bind-time index. Dropping it here forced every
+            # recall back onto the full-corpus scan after a reload.
+            if it.get("vec"):
+                kept["vec"] = it["vec"]
+            if it.get("seen") is not None:
+                kept["seen"] = it["seen"]
+            if it.get("last_seen") is not None:
+                kept["last_seen"] = it["last_seen"]
+            out.append(kept)
         return out
 
     def _load(self, context_id: str) -> Optional[dict]:
