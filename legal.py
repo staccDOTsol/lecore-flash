@@ -40,6 +40,38 @@ def _page(title: str, body: str) -> str:
     )
 
 
+LANDING_HTML = _page(
+    "leCore",
+    f"""
+<h1>leCore</h1>
+<p class=updated>OpenAI-compatible inference with holographic long-context memory</p>
+
+<p><strong>Very long context that stays accurate and stays cheap.</strong> Instead of
+forcing every token through the attention window, leCore keeps a compact working set
+on the GPU and retrieves exactly the material each question needs from a holographic
+(HRR) memory layer. Recall quality holds as the prompt grows, while GPU cost per
+request stays roughly flat.</p>
+
+<h2>Model</h2>
+<p><code>deepseek-v4-flash</code> — a DeepSeek-V4-Flash-0731 overlay (MIT, 284B MoE /
+13B active) with HRR memory written into unused embedding rows.
+<a href="https://huggingface.co/staccs/lecore-deepseek-v4-flash-hrr">Model card</a> ·
+<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-0731">Base model</a></p>
+
+<h2>API</h2>
+<p>OpenAI drop-in. Point any OpenAI client at:</p>
+<p><code>https://lecore-front.fly.dev/v1</code></p>
+<p>Served on 2x NVIDIA H200 SXM. Access is by issued API key —
+<a href="mailto:{CONTACT}">request one</a>.</p>
+
+<h2>Legal</h2>
+<p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></p>
+
+<p class=updated>{OPERATOR}</p>
+""",
+)
+
+
 PRIVACY_HTML = _page(
     "Privacy Policy",
     f"""

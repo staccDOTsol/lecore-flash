@@ -210,6 +210,7 @@ vllm serve "$MODEL_PATH" \
   --enable-expert-parallel \
   --kv-cache-dtype "${KV_CACHE_DTYPE:-fp8}" \
   --max-model-len "${VLLM_MAX_MODEL_LEN:-131072}" \
+  ${VLLM_ENFORCE_EAGER:+--enforce-eager} \
   --port 8001 \
   2>&1 | sed -u 's/^/[vllm] /' &
 

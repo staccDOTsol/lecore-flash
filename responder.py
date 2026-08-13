@@ -18,12 +18,14 @@ import hmac
 import os
 import time
 
+from typing import Any
+
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
-from legal import PRIVACY_HTML, TERMS_HTML
+from legal import LANDING_HTML, PRIVACY_HTML, TERMS_HTML
 
 app = FastAPI(title="lecore responder")
 
@@ -42,6 +44,11 @@ CONNECT_TIMEOUT = float(os.environ.get("CONNECT_TIMEOUT") or "30")
 # (GATEWAY_API_KEY, else whatever the caller sent). Unset = pass through.
 UPSTREAM_API_KEY = os.environ.get("UPSTREAM_API_KEY") or ""
 GATEWAY_API_KEY = os.environ.get("GATEWAY_API_KEY") or ""
+
+# Largest body held in RAM to give the upstream a Content-Length. RunPod's edge
+# rejects Transfer-Encoding: chunked with a bare 400, so buffering is what makes
+# POSTs work at all; above this we fall back to streaming rather than OOM.
+PROXY_BUFFER_MAX = int(os.environ.get("PROXY_BUFFER_MAX") or str(256 * 1024 * 1024))
 
 # Callers this front door accepts, comma-separated. MUST be set when
 # GATEWAY_API_KEY is set: that key is injected on the caller's behalf, so
@@ -105,10 +112,30 @@ _DROP_HEADERS = {
     "content-length",
 }
 
+# Only these reach the upstream. Everything else — including Fly's fly-request-id,
+# fly-client-ip, x-forwarded-*, and the client's own accept-encoding — is dropped.
+_FORWARD_HEADERS = {
+    "authorization",
+    "content-type",
+    "accept",
+    "x-client-authorization",
+    "x-hrr-thread",
+    "x-hrr-context",
+    "x-hrr-sticky",
+}
+
 CLIENT: httpx.AsyncClient | None = None
 
 
 @app.get("/")
+async def landing(request: Request):
+    # Content-negotiated: browsers get the site, API clients keep the JSON
+    # they already depend on for discovery/health.
+    if "text/html" in (request.headers.get("accept") or ""):
+        return HTMLResponse(LANDING_HTML)
+    return JSONResponse({"ok": True, "service": "lecore", "model": DEFAULT_MODEL})
+
+
 @app.get("/v1")
 async def root():
     return {"ok": True, "service": "lecore", "model": DEFAULT_MODEL}
@@ -229,16 +256,49 @@ async def proxy(path: str, request: Request):
     if request.url.query:
         url = f"{url}?{request.url.query}"
 
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in _DROP_HEADERS}
+    # ALLOWLIST, not blocklist. Forwarding everything meant Fly's injected
+    # fly-*/x-forwarded-* headers went upstream too, and RunPod's edge answered
+    # a bare 400 in ~100ms — the identical request sent by curl succeeded.
+    # Send only what the API needs.
+    # Keys MUST be lowercase throughout. Starlette lowercases incoming header
+    # names, so writing headers["Authorization"] added a SECOND dict entry
+    # alongside the caller's "authorization" — httpx then sent two Authorization
+    # headers and RunPod's edge rejected the duplicate with a bare 400, while
+    # the identical single-header request sent by hand succeeded.
+    headers = {
+        k.lower(): v
+        for k, v in request.headers.items()
+        if k.lower() in _FORWARD_HEADERS
+    }
+    # Never let the upstream compress: this proxy passes bytes through verbatim,
+    # so a gzipped body would reach the client with no content-encoding header.
+    headers["accept-encoding"] = "identity"
     if UPSTREAM_API_KEY:
         client_auth = GATEWAY_API_KEY and f"Bearer {GATEWAY_API_KEY}"
-        client_auth = client_auth or request.headers.get("authorization", "")
+        client_auth = client_auth or headers.get("authorization", "")
         if client_auth:
-            headers["X-Client-Authorization"] = client_auth
-        headers["Authorization"] = f"Bearer {UPSTREAM_API_KEY}"
+            headers["x-client-authorization"] = client_auth
+        headers["authorization"] = f"Bearer {UPSTREAM_API_KEY}"
+
+    # Buffer the body rather than streaming it. Passing an async iterator makes
+    # httpx send Transfer-Encoding: chunked, and RunPod's edge rejects chunked
+    # POSTs with a bare 400 in ~100ms — GET /ping succeeded while every POST
+    # died before reaching the container. Buffering sets Content-Length, which
+    # the edge accepts.
+    #
+    # The cost is that the body lands in this worker's RAM, so it is capped:
+    # above the cap we stream and accept that the edge may refuse it, rather
+    # than OOM-ing the front door.
+    body: Any = None
+    if request.method not in ("GET", "HEAD"):
+        declared = int(request.headers.get("content-length") or 0)
+        if declared and declared > PROXY_BUFFER_MAX:
+            body = request.stream()
+        else:
+            body = await request.body()
 
     upstream_req = CLIENT.build_request(
-        request.method, url, headers=headers, content=request.stream()
+        request.method, url, headers=headers, content=body
     )
     try:
         upstream = await CLIENT.send(upstream_req, stream=True)
@@ -265,8 +325,13 @@ async def proxy(path: str, request: Request):
             status_code=502,
         )
 
+    # Drop content-encoding too: httpx negotiates gzip upstream, so relaying
+    # the compressed bytes with that header stripped hands the client garbage.
+    # Ask for identity instead and pass bytes through untouched.
     out_headers = {
-        k: v for k, v in upstream.headers.items() if k.lower() not in _DROP_HEADERS
+        k: v
+        for k, v in upstream.headers.items()
+        if k.lower() not in _DROP_HEADERS and k.lower() != "content-encoding"
     }
     return StreamingResponse(
         upstream.aiter_raw(),
