@@ -47,7 +47,7 @@ DOGFOOD_KEY = "sk-lecore-dogfood"
 DOGFOOD_KEY_ID = "key_dogfood"
 
 ATTACH_TIMEOUT = 10.0
-POWER_TIMEOUT = 15.0
+POWER_TIMEOUT = float(os.environ.get("POWER_TIMEOUT") or "60")
 MAX_JSON_BODY = int(os.environ.get("MAX_JSON_BODY") or str(32 * 1024 * 1024 * 1024))  # 32GiB
 
 HEALTH_TIMEOUT = 2.0

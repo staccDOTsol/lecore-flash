@@ -60,9 +60,9 @@ def import_memory():
             hierarchical_recall,
         )
         from holographic.misc.holographic_determinism import argmax_tiebreak  # noqa: E402
-        from holographic.misc.holographic_unified import UnifiedMind  # noqa: E402
 
-        mind = UnifiedMind()
+        # Do NOT construct UnifiedMind here. That pulls the 510-faculty
+        # surface and OOM'd / 503'd the sidecar mid-bind on 20MB chunks.
         return {
             "root": root,
             "packaged": True,
@@ -81,7 +81,7 @@ def import_memory():
             "hierarchical_pack": hierarchical_pack,
             "hierarchical_recall": hierarchical_recall,
             "argmax_tiebreak": argmax_tiebreak,
-            "mind": mind,
+            "mind": None,
         }
 
     from holographic_ai import Vocabulary, bind, bundle, cosine, unbind, nearest  # noqa: E402
