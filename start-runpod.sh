@@ -37,17 +37,68 @@ resolve_model_path() {
   return 1
 }
 
-if RESOLVED="$(resolve_model_path)"; then
-  if [ "$RESOLVED" != "$MODEL_PATH" ]; then
-    echo "=== MODEL_PATH '$MODEL_PATH' not usable; resolved to '$RESOLVED' ==="
+# Populate an empty volume from HuggingFace. The 200GB volume was created
+# empty, which is why every boot before this reported "no model tree" — the
+# weights were never staged. Set BOOTSTRAP_MODEL=1 to have the worker stage
+# them itself: there is no pod capacity in this datacenter to do it any other
+# way, and the volume is DC-locked to where the endpoint runs.
+#
+# BASE_REPO   stock 48-shard tree (~156GB)
+# OVERLAY_REPO  optional: patched shard-00001 + lecore.json copied on top
+bootstrap_model() {
+  local dest="$VOLUME/${BOOTSTRAP_DIR:-DeepSeek-V4-Flash-0731-serve}"
+  local base="${BASE_REPO:-deepseek-ai/DeepSeek-V4-Flash-0731}"
+  local overlay="${OVERLAY_REPO:-}"
+
+  echo "=== BOOTSTRAP: staging $base -> $dest (this takes a while) ==="
+  python3 -m pip install --no-cache-dir -q "huggingface_hub[cli,hf_transfer]" 2>&1 | tail -2
+  export HF_HUB_ENABLE_HF_TRANSFER=1
+  mkdir -p "$dest"
+
+  if ! python3 -m huggingface_hub.commands.huggingface_cli download "$base" \
+        --local-dir "$dest" --exclude "*.pth" "original/*"; then
+    echo "!!! BOOTSTRAP FAILED downloading $base"
+    return 1
   fi
-  MODEL_PATH="$RESOLVED"
-else
+
+  if [ -n "$overlay" ]; then
+    echo "=== BOOTSTRAP: applying overlay $overlay ==="
+    local tmp="$VOLUME/.overlay-tmp"
+    mkdir -p "$tmp"
+    if python3 -m huggingface_hub.commands.huggingface_cli download "$overlay" \
+         --local-dir "$tmp"; then
+      # Copy ONLY the patched shard + metadata over the stock tree.
+      cp -f "$tmp"/model-00001-of-00048.safetensors "$dest"/ 2>/dev/null || true
+      cp -f "$tmp"/lecore.json "$dest"/ 2>/dev/null || true
+      rm -rf "$tmp"
+    else
+      echo "!!! overlay download failed; stock weights remain in place"
+    fi
+  fi
+
+  echo "=== BOOTSTRAP: done. $dest now holds: ==="
+  ls -la "$dest" | head -8
+  df -h "$VOLUME"
+}
+
+if ! RESOLVED="$(resolve_model_path)"; then
   echo "!!! No model tree found. MODEL_PATH='$MODEL_PATH'. Contents of $VOLUME:"
   ls -la "$VOLUME" 2>&1 || echo "  (volume not mounted — attach the network volume)"
-  echo "!!! Set MODEL_PATH to one of the directories above (needs config.json + *.safetensors)."
-  exit 1
+  if [ "${BOOTSTRAP_MODEL:-0}" = "1" ]; then
+    bootstrap_model
+    RESOLVED="$(resolve_model_path)" || {
+      echo "!!! still no usable model tree after bootstrap"; exit 1; }
+  else
+    echo "!!! Set BOOTSTRAP_MODEL=1 to stage the weights onto the volume, or"
+    echo "!!! set MODEL_PATH to a directory above (needs config.json + *.safetensors)."
+    exit 1
+  fi
 fi
+
+if [ "$RESOLVED" != "$MODEL_PATH" ]; then
+  echo "=== MODEL_PATH '$MODEL_PATH' not usable; resolved to '$RESOLVED' ==="
+fi
+MODEL_PATH="$RESOLVED"
 
 TP="${TENSOR_PARALLEL:-2}"
 # RunPod injects PORT and its load balancer forwards traffic THERE, so PORT
