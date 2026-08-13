@@ -17,9 +17,16 @@ COPY start-runpod.sh ./start.sh
 RUN chmod +x start.sh
 
 EXPOSE 8000
-# The vllm/vllm-openai base sets ENTRYPOINT ["vllm", "serve"], so a bare CMD is
-# appended as ARGUMENTS to it — the container ran `vllm serve /app/start.sh`
-# and died with "config file at '/app/start.sh' is not a valid JSON file".
-# Clearing the entrypoint is what makes start.sh actually run.
-ENTRYPOINT []
-CMD ["/app/start.sh"]
+# The base sets ENTRYPOINT ["vllm","serve"] (confirmed from its image config),
+# so a bare CMD became an ARGUMENT: the container ran `vllm serve /app/start.sh`
+# and died parsing a shell script as config.json.
+#
+# ENTRYPOINT [] + CMD did not fix it either — the container then exited in ~17s
+# with NO container-log output at all, which is what you get when the runtime
+# supplies its own (empty) command override and the entrypoint is empty: there
+# is nothing left to execute.
+#
+# Putting the script in ENTRYPOINT survives a CMD override, and invoking it via
+# bash explicitly removes any dependence on the exec bit or the shebang.
+ENTRYPOINT ["/bin/bash", "/app/start.sh"]
+CMD []
