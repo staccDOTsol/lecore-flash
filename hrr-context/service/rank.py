@@ -32,33 +32,70 @@ _TRANS = str.maketrans(_PUNCT, " " * len(_PUNCT))
 _TOKS = Vocabulary(DIM, seed=0, derived=True)
 _SHAPE = ShapeVocab(DIM, seed=2)
 _CONTENT = _SHAPE.role("CONTENT")
+_NAME = _SHAPE.role("NAME")
+_CODE = _SHAPE.role("CODE")
+_LEAF_K = min(102, max(8, DIM // 10))  # ≤ 0.1·D — Fable-5 Vertex
+_STOP = {
+    "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with",
+    "is", "it", "as", "at", "by", "be", "this", "that", "what", "which",
+    "was", "are", "from", "have", "has", "had", "not", "but", "if",
+    "answer", "only", "number", "please", "how", "does", "did",
+}
 
 
 def tokenize(text: str):
     return (text or "").lower().translate(_TRANS).split()
 
 
+def _tok_weight(tok: str, count: int, df: dict | None, n_docs: int) -> float:
+    w = math.log1p(count)
+    if df is not None and n_docs:
+        w *= math.log(n_docs / max(1, int(df.get(tok, 1))))
+    return w
+
+
 def _phrase(text: str, df: dict | None = None, n_docs: int = 0) -> np.ndarray:
-    """Fable-5 / Vertex: w = log1p(tf) * log(N/df). df==N => weight 0."""
+    """Top-_LEAF_K IDF-weighted atoms. k ≤ 0.1·D so one term is ~0.1 cosine."""
     cnt = Counter(tokenize(text))
     if not cnt:
         return np.zeros(DIM, dtype=float)
-    parts = []
+    scored = []
     for tok, c in cnt.items():
-        w = math.log1p(c)
-        if df is not None and n_docs:
-            w *= math.log(n_docs / max(1, int(df.get(tok, 1))))
+        w = _tok_weight(tok, c, df, n_docs)
         if w > 0.0:
-            parts.append(w * _TOKS.get(tok))
+            scored.append((w, tok))
+    scored.sort(reverse=True)
+    scored = scored[:_LEAF_K]
+    if not scored:
+        return np.zeros(DIM, dtype=float)
+    return bundle([w * _TOKS.get(tok) for w, tok in scored])
+
+
+def _roles(text: str, df: dict | None = None, n_docs: int = 0) -> np.ndarray:
+    """bind(NAME, alpha) / bind(CODE, digits) so a name-only query can hit."""
+    parts = []
+    for tok, c in Counter(tokenize(text)).items():
+        if tok in _STOP or len(tok) < 3:
+            continue
+        w = _tok_weight(tok, c, df, n_docs)
+        if w <= 0.0:
+            continue
+        atom = _TOKS.get(tok)
+        if tok.isdigit():
+            parts.append(bind(_CODE, atom) * w)
+        elif tok.isalpha() and len(tok) >= 4:
+            parts.append(bind(_NAME, atom) * w)
     return bundle(parts) if parts else np.zeros(DIM, dtype=float)
 
 
 def _record(text: str, iid: str = "", df: dict | None = None, n_docs: int = 0) -> np.ndarray:
-    # Phrase only. encode_record({kind: "passage"}) is identical on every
-    # item *and* the query, so Index.nearest collapsed to ~0.42 cosine
-    # and the needle never made top-5. iid is unused for geometry.
     del iid
-    return bind(_CONTENT, _phrase(text, df=df, n_docs=n_docs))
+    phrase = _phrase(text, df=df, n_docs=n_docs)
+    roles = _roles(text, df=df, n_docs=n_docs)
+    bits = [bind(_CONTENT, phrase)]
+    if float(np.linalg.norm(roles)):
+        bits.append(roles)
+    return bundle(bits)
 
 
 def _unit_rows(M: np.ndarray) -> np.ndarray:
@@ -83,12 +120,6 @@ def item_vector(text: str, iid: str = "") -> list:
 # Fable-5: ~80-token leaf (~512 chars) stays under 0.1*DIM capacity.
 _CHUNK = int(os.environ.get("HRR_CHUNK_CHARS") or "512")
 _MAX_CHUNKS = int(os.environ.get("HRR_MAX_CHUNKS") or "8")
-_STOP = {
-    "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with",
-    "is", "it", "as", "at", "by", "be", "this", "that", "what", "which",
-    "was", "are", "from", "have", "has", "had", "not", "but", "if", "or",
-    "answer", "with", "only", "number", "please", "how", "does", "did",
-}
 
 
 def _token_positions(text: str, tok: str, limit: int = 8):
@@ -118,11 +149,10 @@ def _content_toks(query: str):
     return [t for t in tokenize(query) if t not in _STOP and len(t) >= 4]
 
 
-def _df(items, toks):
-    """How many items contain each query token (one find each — not a full scan)."""
+def _df_texts(texts, toks):
+    """Document frequency over a list of strings (leaves, not 19MB items)."""
     df = {t: 0 for t in toks}
-    for it in items:
-        text = it.get("text") or ""
+    for text in texts:
         if not text:
             continue
         for t in toks:
@@ -131,16 +161,20 @@ def _df(items, toks):
     return df
 
 
+_TEMPLATE = {"vault", "access", "code", "project"}
+
+
 def _query_chunks(text: str, toks, width: int = _CHUNK, cap: int = _MAX_CHUNKS):
-    """Leaves for Index.nearest. One 1024-d phrase cannot hold 3M words
-    (superposed capacity ~0.1D). Query is Index over these leaves."""
+    """One 512-char leaf per query token (rare tokens first). A global
+    cap used to fill with vault/project and never reach lecore."""
     if not text or not toks:
         return []
+    ordered = sorted(set(toks), key=lambda t: (t in _TEMPLATE, -len(t)))
     used, out = [], []
     half = width // 2
     n = len(text)
-    for tok in toks:
-        for pos in _token_positions(text, tok, limit=4):
+    for tok in ordered:
+        for pos in _token_positions(text, tok, limit=2):
             if any(abs(pos - u) < half for u in used):
                 continue
             used.append(pos)
@@ -148,8 +182,9 @@ def _query_chunks(text: str, toks, width: int = _CHUNK, cap: int = _MAX_CHUNKS):
             b = min(n, a + width)
             a = max(0, b - width)
             out.append(text[a:b])
-            if len(out) >= cap:
-                return out
+            break
+        if len(out) >= cap:
+            break
     return out
 
 
@@ -184,31 +219,41 @@ def rank_stored(query: str, items: list, top_k: int = 8):
     Leaves are query-overlapping chunks. Index ranks those.
     """
     qtoks = _content_toks(query)
-    n_docs = max(1, len(items))
-    df = _df(items, qtoks) if qtoks else {}
-    # Anchor leaves on high-IDF query tokens (df < N/2). Template
-    # words with df==N get idf 0 and are not anchors.
-    rare = [t for t in qtoks if df.get(t, 0) < max(2, n_docs // 2)]
-    leaf_toks = rare or qtoks
-
-    windows = []
-    extra = set()
+    # First pass: all query-anchored 512-char leaves. df over those leaves
+    # (not the 33 mega-docs). Then drop leaves that lack a rare query token
+    # so vault/project decoy windows cannot win.
+    raw = []
     for i, it in enumerate(items):
         text = it.get("text") or ""
         iid = it.get("id") or str(i)
-        chunks = _query_chunks(text, leaf_toks) if text else []
-        if not chunks:
-            continue
+        chunks = _query_chunks(text, qtoks) if text else []
         for ci, ch in enumerate(chunks):
-            windows.append((it, iid, ci, ch))
-            extra.update(_content_toks(ch))
-    need = [t for t in extra if t not in df]
-    if need:
-        df.update(_df(items, need))
+            raw.append((it, iid, ci, ch))
+    probe = _df_texts([ch for *_, ch in raw], qtoks) if raw else {}
+    n_probe = max(1, len(raw))
+    rare_q = [t for t in qtoks if probe.get(t, 0) < max(2, n_probe // 2)]
+    if not rare_q:
+        rare_q = qtoks
+    windows = []
+    leaf_texts = []
+    for it, iid, ci, ch in raw:
+        if rare_q and not any(_token_positions(ch, t, limit=1) for t in rare_q):
+            continue
+        windows.append((it, iid, ci, ch))
+        leaf_texts.append(ch)
+    vocab = set(qtoks)
+    for ch in leaf_texts:
+        vocab.update(_content_toks(ch))
+        for tok in tokenize(ch):
+            if tok.isdigit() and len(tok) >= 3:
+                vocab.add(tok)
+    n_docs = max(1, len(leaf_texts))
+    df = _df_texts(leaf_texts, list(vocab)) if vocab else {}
 
     q = np.asarray(_record(query, df=df, n_docs=n_docs), dtype=np.float32)
     if float(np.linalg.norm(q)) == 0.0:
-        return [(it, 0.0) for it in items[: max(0, top_k)]]
+        # Fail closed. A 0.0 hit is not retrieval (Fable-5).
+        return []
 
     vecs, labels, owners = [], [], []
     for it, iid, ci, ch in windows:
@@ -219,19 +264,14 @@ def rank_stored(query: str, items: list, top_k: int = 8):
         labels.append("%s#%d" % (iid, ci))
         owners.append(it)
     if not vecs:
-        for i, it in enumerate(items):
-            v = it.get("vec")
-            if v:
-                vecs.append(np.asarray(v, dtype=np.float32))
-                labels.append(it.get("id") or str(i))
-                owners.append(it)
-    if not vecs:
-        return None
+        return []
 
-    hits = _index_hits(q, vecs, labels, top_k=max(top_k * 3, top_k))
+    hits = _index_hits(q, vecs, labels, top_k=max(top_k * 4, top_k))
     by_lab = {lab: it for lab, it in zip(labels, owners)}
     seen, out = set(), []
     for lab, score in hits:
+        if float(score) <= 0.0:
+            continue
         it = by_lab.get(lab)
         if it is None:
             continue

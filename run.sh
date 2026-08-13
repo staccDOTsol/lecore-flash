@@ -8,8 +8,9 @@ export HRR_BASE_URL="${HRR_BASE_URL:-http://127.0.0.1:7090}"
 export HRR_SERVICE_TOKEN="${HRR_SERVICE_TOKEN:-${HRR_SERVICE_SECRET:-hrr-lab-token}}"
 export HRR_SERVICE_SECRET="${HRR_SERVICE_SECRET:-$HRR_SERVICE_TOKEN}"
 export HRR_SERVICE_HEADER="${HRR_SERVICE_HEADER:-X-HRR-Service-Token}"
-# Locked: in-weight Flash overlay. Empty UPSTREAM → 503 (no stub).
-export UPSTREAM_OPENAI_BASE_URL="${UPSTREAM_OPENAI_BASE_URL:-http://198.145.108.57:30739/v1}"
+# Empty UPSTREAM → 503 flash_unavailable (app.py). Do not default to a
+# dead Vast IP. Set UPSTREAM_OPENAI_BASE_URL to a live Flash serve.
+export UPSTREAM_OPENAI_BASE_URL="${UPSTREAM_OPENAI_BASE_URL:-}"
 export UPSTREAM_MODEL_ID="${UPSTREAM_MODEL_ID:-/workspace/models/DeepSeek-V4-Flash-0731-serve}"
 export GATEWAY_AUTO_STICKY="${GATEWAY_AUTO_STICKY:-1}"
 
