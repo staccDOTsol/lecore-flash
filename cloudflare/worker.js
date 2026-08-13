@@ -120,8 +120,11 @@ async function warmUpstream(env) {
 
   const base = env.UPSTREAM_BASE_URL.replace(/\/+$/, '');
   try {
-    // /ping is enough to make RunPod scale a worker up from zero.
-    await fetch(`${base}/ping`, {
+    // /healthz, NOT /ping: /ping is the load balancer's own health path and
+    // may be answered by RunPod's proxy without ever reaching a worker, which
+    // would scale nothing. /healthz is a plain gateway route (no auth), so
+    // serving it requires a live worker — that is what forces the scale-up.
+    await fetch(`${base}/healthz`, {
       headers: { Authorization: `Bearer ${env.RUNPOD_API_KEY}` },
     });
   } catch {
