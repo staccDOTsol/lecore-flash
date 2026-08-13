@@ -198,11 +198,18 @@ echo "=== vLLM serving $MODEL_PATH (TP=$TP) ==="
 # --kv-cache-dtype fp8 is REQUIRED, not a tuning knob: DeepSeek-V4's
 # fp8_ds_mla attention layout asserts on anything else and both workers die
 # with "fp8_ds_mla layout only supports fp8 kv-cache, got auto".
+# --max-model-len: the checkpoint declares 1048576, and vLLM sizes its KV
+# cache against that at startup. With ~115GB left after 156-167GB of weights
+# that is a needless squeeze, and this architecture never uses it — the GPU
+# sees a ~2k live window and everything beyond spills to HRR. 131072 also
+# matches the readme's stock-vLLM comparison baseline, keeping ours-vs-OG
+# numbers apples-to-apples.
 vllm serve "$MODEL_PATH" \
   --trust-remote-code \
   --tensor-parallel-size "$TP" \
   --enable-expert-parallel \
   --kv-cache-dtype "${KV_CACHE_DTYPE:-fp8}" \
+  --max-model-len "${VLLM_MAX_MODEL_LEN:-131072}" \
   --port 8001 \
   2>&1 | sed -u 's/^/[vllm] /' &
 
