@@ -21,6 +21,28 @@ except ImportError:  # script / sys.path mode
 CTX_RE = re.compile(r"^ctx_[0-9A-HJKMNP-TV-Z]{26}$")
 ITEM_RE = re.compile(r"^m_[0-9A-HJKMNP-TV-Z]{10,26}$")
 
+_COLD = {}
+
+
+def _cold_store(root: Path):
+    """CAPABILITIES: cold_store — compress inactive blobs, spill to disk."""
+    key = str(root)
+    if key in _COLD:
+        return _COLD[key]
+    try:
+        from _lecore import import_memory
+
+        mind = import_memory().get("mind")
+        if mind is None:
+            _COLD[key] = None
+            return None
+        spill = root / "_cold"
+        spill.mkdir(parents=True, exist_ok=True)
+        _COLD[key] = mind.cold_store(keep_warm=8, codec="fast", spill_dir=str(spill))
+    except Exception:
+        _COLD[key] = None
+    return _COLD[key]
+
 
 class StoreError(Exception):
     def __init__(self, code: str, message: str, http: int = 400):
@@ -58,6 +80,7 @@ class ContextStore:
         items = ctx.get("items") or []
         ids, hashes, seen, added = [], [], [], []
         vecs = []
+        cold = _cold_store(self.root)
         for it in items:
             iid = str(it["id"])
             h = str(it.get("hash") or "")
@@ -67,9 +90,12 @@ class ContextStore:
             added.append(float(it.get("added_at") or 0))
             v = it.get("vec")
             vecs.append(np.asarray(v if v else [0.0] * 1024, dtype=np.float32))
+            raw = (it.get("text") or "").encode("utf-8")
+            if cold is not None:
+                cold.put(h or iid, raw)
             bp = blobs / (h or iid)
             if not bp.exists():
-                bp.write_bytes(zlib.compress((it.get("text") or "").encode("utf-8"), 9))
+                bp.write_bytes(zlib.compress(raw, 9))
         np.savez_compressed(
             d / "state.npz",
             ids=np.asarray(ids),
@@ -150,16 +176,25 @@ class ContextStore:
         except (OSError, ValueError, KeyError, TypeError):
             return None
         blobs = d / "blobs"
+        cold = _cold_store(self.root)
         items = []
         for i, iid in enumerate(ids):
             h = hashes[i] if i < len(hashes) else ""
-            bp = blobs / (h or iid)
             text = ""
-            if bp.exists():
+            if cold is not None:
                 try:
-                    text = zlib.decompress(bp.read_bytes()).decode("utf-8")
-                except (OSError, zlib.error, UnicodeDecodeError):
+                    got = cold.get(h or iid)
+                    if got:
+                        text = got.decode("utf-8") if isinstance(got, (bytes, bytearray)) else str(got)
+                except Exception:
                     text = ""
+            if not text:
+                bp = blobs / (h or iid)
+                if bp.exists():
+                    try:
+                        text = zlib.decompress(bp.read_bytes()).decode("utf-8")
+                    except (OSError, zlib.error, UnicodeDecodeError):
+                        text = ""
             rec = {
                 "id": iid,
                 "text": text,
@@ -300,7 +335,7 @@ class ContextStore:
                 try:
                     from rank import item_vector
 
-                    item["vec"] = item_vector(text_s)
+                    item["vec"] = item_vector(text_s, iid)
                 except Exception:
                     pass  # unindexed items fall back to the legacy scan
                 ctx["items"].append(item)
