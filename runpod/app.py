@@ -802,11 +802,13 @@ async def healthz() -> dict[str, Any]:
 
 
 # --- RunPod load-balancer health probe -------------------------------------
-# LB endpoints route traffic only to workers whose /ping returns 200. uvicorn
-# is up seconds after boot but vLLM is still pulling a 156GB model off the
-# network volume for minutes, so an unconditional 200 hands requests to a
-# worker that can only 502. Stay 503 until the upstream answers once, then
-# latch (the model does not unload). PING_ALWAYS_OK=1 reports ready from boot.
+# LB endpoints route traffic only to workers whose /ping returns 200.
+# 204 = still initializing (cold start); anything else = unhealthy and the
+# worker is yanked from the pool. uvicorn is up seconds after boot but vLLM
+# may still be pulling a 156GB model, so an unconditional 200 hands requests
+# to a worker that can only 502. Stay 204 until the upstream answers once,
+# then latch (the model does not unload). PING_ALWAYS_OK=1 reports ready
+# from boot.
 _UPSTREAM_READY = False
 PING_ALWAYS_OK = (os.environ.get("PING_ALWAYS_OK") or "").strip().lower() in (
     "1",
@@ -838,7 +840,7 @@ async def _upstream_ready() -> bool:
 async def ping() -> JSONResponse:
     if PING_ALWAYS_OK or await _upstream_ready():
         return JSONResponse({"status": "ok", "ready": True})
-    return JSONResponse({"status": "loading", "ready": False}, status_code=503)
+    return JSONResponse({"status": "loading", "ready": False}, status_code=204)
 
 
 @v1.get("/models")

@@ -31,10 +31,12 @@ UPSTREAM_BASE_URL = (os.environ.get("UPSTREAM_BASE_URL") or "").rstrip("/")
 # rather than failing the client while it boots.
 WAKE_TIMEOUT = float(os.environ.get("WAKE_TIMEOUT") or "900")
 CONNECT_TIMEOUT = float(os.environ.get("CONNECT_TIMEOUT") or "30")
-# Optional second credential if the upstream endpoint needs its own bearer.
-# When set it replaces Authorization and the caller's key rides along in
-# X-Client-Authorization; leave unset to pass the caller's key straight through.
+# RunPod's load balancer gates the GPU endpoint with a RunPod API key in
+# Authorization, so that header is not ours to pass through. When set, it goes
+# in Authorization and the gateway's own key travels in X-Client-Authorization
+# (GATEWAY_API_KEY, else whatever the caller sent). Unset = pass through.
 UPSTREAM_API_KEY = os.environ.get("UPSTREAM_API_KEY") or ""
+GATEWAY_API_KEY = os.environ.get("GATEWAY_API_KEY") or ""
 
 # Hop-by-hop headers must not be forwarded (RFC 7230 6.1).
 _DROP_HEADERS = {
@@ -147,8 +149,10 @@ async def proxy(path: str, request: Request):
 
     headers = {k: v for k, v in request.headers.items() if k.lower() not in _DROP_HEADERS}
     if UPSTREAM_API_KEY:
-        if "authorization" in {k.lower() for k in headers}:
-            headers["X-Client-Authorization"] = request.headers.get("authorization", "")
+        client_auth = GATEWAY_API_KEY and f"Bearer {GATEWAY_API_KEY}"
+        client_auth = client_auth or request.headers.get("authorization", "")
+        if client_auth:
+            headers["X-Client-Authorization"] = client_auth
         headers["Authorization"] = f"Bearer {UPSTREAM_API_KEY}"
 
     upstream_req = CLIENT.build_request(

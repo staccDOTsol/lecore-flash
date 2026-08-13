@@ -111,8 +111,37 @@ def _hash_key(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _load_env_keys() -> int:
+    """Register keys from GATEWAY_API_KEYS (comma-separated).
+
+    Serverless workers have no shell and the keys file would have to live on a
+    network volume; an env var can be a RunPod Secret instead. Env keys are
+    additive to the file and are what keeps the public DOGFOOD_KEY from being
+    the only way in.
+    """
+    raw = os.environ.get("GATEWAY_API_KEYS") or ""
+    added = 0
+    for item in raw.split(","):
+        token = item.strip()
+        if not token:
+            continue
+        KEY_MAP[_hash_key(token)] = {
+            "tenant_id": os.environ.get("GATEWAY_TENANT_ID") or DOGFOOD_TENANT,
+            "key_id": f"key_{_hash_key(token)[:8]}",
+            "status": "active",
+        }
+        added += 1
+    return added
+
+
 def ensure_keys() -> None:
     KEY_MAP.clear()
+    env_keys = _load_env_keys()
+    if env_keys:
+        print(f"Loaded {env_keys} key(s) from GATEWAY_API_KEYS", flush=True)
+        # Do not mint the public dogfood key file when real keys were supplied.
+        if not KEYS_PATH.exists():
+            return
     if not KEYS_PATH.exists():
         payload = {
             "keys": [
@@ -736,7 +765,13 @@ async def hrr_post(path: str, payload: dict[str, Any], timeout: float) -> dict[s
 
 def require_tenant(
     authorization: Optional[str] = Header(default=None),
+    x_client_authorization: Optional[str] = Header(default=None),
 ) -> dict[str, str]:
+    # Behind RunPod's load balancer, Authorization carries the RunPod API key
+    # (the LB rejects the request without it), so the front door forwards the
+    # caller's gateway key in X-Client-Authorization. Prefer it when present.
+    if x_client_authorization:
+        authorization = x_client_authorization
     if not authorization or not authorization.lower().startswith("bearer "):
         raise GatewayError(
             401,
@@ -802,11 +837,13 @@ async def healthz() -> dict[str, Any]:
 
 
 # --- RunPod load-balancer health probe -------------------------------------
-# LB endpoints route traffic only to workers whose /ping returns 200. uvicorn
-# is up seconds after boot but vLLM is still pulling a 156GB model off the
-# network volume for minutes, so an unconditional 200 hands requests to a
-# worker that can only 502. Stay 503 until the upstream answers once, then
-# latch (the model does not unload). PING_ALWAYS_OK=1 reports ready from boot.
+# LB endpoints route traffic only to workers whose /ping returns 200.
+# 204 = still initializing (cold start); anything else = unhealthy and the
+# worker is yanked from the pool. uvicorn is up seconds after boot but vLLM
+# may still be pulling a 156GB model, so an unconditional 200 hands requests
+# to a worker that can only 502. Stay 204 until the upstream answers once,
+# then latch (the model does not unload). PING_ALWAYS_OK=1 reports ready
+# from boot.
 _UPSTREAM_READY = False
 PING_ALWAYS_OK = (os.environ.get("PING_ALWAYS_OK") or "").strip().lower() in (
     "1",
@@ -838,7 +875,7 @@ async def _upstream_ready() -> bool:
 async def ping() -> JSONResponse:
     if PING_ALWAYS_OK or await _upstream_ready():
         return JSONResponse({"status": "ok", "ready": True})
-    return JSONResponse({"status": "loading", "ready": False}, status_code=503)
+    return JSONResponse({"status": "loading", "ready": False}, status_code=204)
 
 
 @v1.get("/models")
