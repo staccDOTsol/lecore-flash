@@ -51,29 +51,54 @@ bootstrap_model() {
   local overlay="${OVERLAY_REPO:-}"
 
   echo "=== BOOTSTRAP: staging $base -> $dest (this takes a while) ==="
-  python3 -m pip install --no-cache-dir -q "huggingface_hub[cli,hf_transfer]" 2>&1 | tail -2
+  # Python API, not the CLI: `huggingface_hub.commands.huggingface_cli` is an
+  # internal module path that does not exist in current versions, which is
+  # exactly how the first bootstrap attempt died.
+  python3 -m pip install --no-cache-dir -q huggingface_hub hf_transfer 2>&1 | tail -2
   export HF_HUB_ENABLE_HF_TRANSFER=1
   mkdir -p "$dest"
 
-  if ! python3 -m huggingface_hub.commands.huggingface_cli download "$base" \
-        --local-dir "$dest" --exclude "*.pth" "original/*"; then
+  BOOT_DEST="$dest" BOOT_BASE="$base" BOOT_OVERLAY="$overlay" python3 <<'PY'
+import os, shutil, sys, traceback
+from huggingface_hub import snapshot_download
+
+dest = os.environ["BOOT_DEST"]
+base = os.environ["BOOT_BASE"]
+overlay = os.environ.get("BOOT_OVERLAY") or ""
+
+try:
+    print(f"--- downloading {base}", flush=True)
+    snapshot_download(
+        repo_id=base,
+        local_dir=dest,
+        max_workers=8,
+        ignore_patterns=["*.pth", "original/*", "*.msgpack", "*.h5"],
+    )
+    print("--- base done", flush=True)
+except Exception:
+    traceback.print_exc()
+    sys.exit(1)
+
+if overlay:
+    try:
+        print(f"--- downloading overlay {overlay}", flush=True)
+        tmp = os.path.join(os.path.dirname(dest), ".overlay-tmp")
+        snapshot_download(repo_id=overlay, local_dir=tmp, max_workers=4)
+        # Copy ONLY the patched shard + metadata over the stock tree; the
+        # readme is explicit that the other 47 shards must not be duplicated.
+        for name in ("model-00001-of-00048.safetensors", "lecore.json"):
+            src = os.path.join(tmp, name)
+            if os.path.exists(src):
+                shutil.copy2(src, os.path.join(dest, name))
+                print(f"--- applied {name}", flush=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+    except Exception:
+        traceback.print_exc()
+        print("!!! overlay failed; stock weights remain in place", flush=True)
+PY
+  if [ $? -ne 0 ]; then
     echo "!!! BOOTSTRAP FAILED downloading $base"
     return 1
-  fi
-
-  if [ -n "$overlay" ]; then
-    echo "=== BOOTSTRAP: applying overlay $overlay ==="
-    local tmp="$VOLUME/.overlay-tmp"
-    mkdir -p "$tmp"
-    if python3 -m huggingface_hub.commands.huggingface_cli download "$overlay" \
-         --local-dir "$tmp"; then
-      # Copy ONLY the patched shard + metadata over the stock tree.
-      cp -f "$tmp"/model-00001-of-00048.safetensors "$dest"/ 2>/dev/null || true
-      cp -f "$tmp"/lecore.json "$dest"/ 2>/dev/null || true
-      rm -rf "$tmp"
-    else
-      echo "!!! overlay download failed; stock weights remain in place"
-    fi
   fi
 
   echo "=== BOOTSTRAP: done. $dest now holds: ==="
