@@ -20,8 +20,10 @@ import time
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
+
+from legal import PRIVACY_HTML, TERMS_HTML
 
 app = FastAPI(title="lecore responder")
 
@@ -145,6 +147,18 @@ async def models(request: Request):
 @app.get("/healthz")
 async def healthz():
     return JSONResponse({"ok": True})
+
+
+# OpenRouter's provider application requires a public URL for each of these,
+# and they must be reachable without a key.
+@app.get("/privacy", response_class=HTMLResponse)
+async def privacy():
+    return HTMLResponse(PRIVACY_HTML)
+
+
+@app.get("/terms", response_class=HTMLResponse)
+async def terms():
+    return HTMLResponse(TERMS_HTML)
 
 
 @app.get("/ping")
