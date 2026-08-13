@@ -133,13 +133,24 @@ TP="${TENSOR_PARALLEL:-2}"
 # only a fallback for running outside RunPod.
 PORT="${PORT:-${GATEWAY_PORT:-8000}}"
 
+# Log to STDOUT, not a file. Redirecting to /var/log/vllm.log hid a vLLM that
+# died on startup: the container log showed a healthy-looking boot while
+# telemetry read 0 bytes VRAM / 0% GPU. Prefixed so the three processes are
+# distinguishable in one stream.
 echo "=== vLLM serving $MODEL_PATH (TP=$TP) ==="
 vllm serve "$MODEL_PATH" \
   --trust-remote-code \
   --tensor-parallel-size "$TP" \
   --enable-expert-parallel \
   --port 8001 \
-  > /var/log/vllm.log 2>&1 &
+  2>&1 | sed -u 's/^/[vllm] /' &
+
+# If vLLM exits, say so loudly instead of leaving a silent 204 forever.
+VLLM_PID=$!
+(
+  while kill -0 "$VLLM_PID" 2>/dev/null; do sleep 10; done
+  echo "!!! vLLM PROCESS EXITED — the gateway will never become ready"
+) &
 
 echo "=== HRR sidecar (7090) ==="
 export HRR_DATA_DIR="${HRR_DATA_DIR:-/tmp/hrr-data}"
@@ -147,7 +158,7 @@ export HRR_DATA_DIR="${HRR_DATA_DIR:-/tmp/hrr-data}"
 # sidecar then rejects, capping real context ~8x below the advertised number.
 export HRR_MAX_BODY="${HRR_MAX_BODY:-536870912}"
 cd /app/hrr-context/service
-python3 server.py > /var/log/hrr.log 2>&1 &
+python3 server.py 2>&1 | sed -u 's/^/[hrr] /' &
 
 echo "=== gateway on 0.0.0.0:$PORT ==="
 cd /app
