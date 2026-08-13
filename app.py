@@ -48,7 +48,7 @@ DOGFOOD_KEY_ID = "key_dogfood"
 
 ATTACH_TIMEOUT = 10.0
 POWER_TIMEOUT = 15.0
-MAX_JSON_BODY = int(os.environ.get("MAX_JSON_BODY") or str(512 * 1024 * 1024))  # 512MB
+MAX_JSON_BODY = int(os.environ.get("MAX_JSON_BODY") or str(32 * 1024 * 1024 * 1024))  # 32GiB
 
 HEALTH_TIMEOUT = 2.0
 UPSTREAM_TIMEOUT = 120.0

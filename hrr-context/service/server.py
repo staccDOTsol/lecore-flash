@@ -18,7 +18,7 @@ VERSION = "0.1.0-dogfood"
 DEFAULT_BUDGET = 1024
 DEFAULT_TOKEN = "hrr-lab-token"
 DEFAULT_PORT = 7090
-MAX_BODY = int(os.environ.get("HRR_MAX_BODY") or 64_000_000)  # 64MB; was 2MB dogfood
+MAX_BODY = int(os.environ.get("HRR_MAX_BODY") or 34_359_738_368)  # 32GiB
 
 
 def _env(name: str, default: str) -> str:

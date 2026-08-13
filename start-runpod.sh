@@ -59,6 +59,47 @@ resolve_model_path() {
 #
 # BASE_REPO   stock 48-shard tree (~156GB)
 # OVERLAY_REPO  optional: patched shard-00001 + lecore.json copied on top
+# Answer health probes while the model downloads. Nothing listens on $PORT
+# until uvicorn starts, which is AFTER bootstrap — so a 15-50 minute download
+# looks dead to RunPod, the worker gets recycled, and the download restarts
+# from scratch forever. This holds the port with 204 (initializing) until the
+# real gateway takes over.
+HOLDER_PID=""
+start_health_holder() {
+  local port="${PORT:-${GATEWAY_PORT:-8000}}"
+  echo "=== health holder on :$port (204 while staging) ==="
+  python3 - "$port" <<'PY' &
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Holder(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        # 204 == initializing. Must be bodyless or uvicorn-style clients see a
+        # Content-Length violation.
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+HTTPServer(("0.0.0.0", int(sys.argv[1])), Holder).serve_forever()
+PY
+  HOLDER_PID=$!
+}
+
+stop_health_holder() {
+  if [ -n "$HOLDER_PID" ]; then
+    echo "=== stopping health holder (pid $HOLDER_PID) ==="
+    kill "$HOLDER_PID" 2>/dev/null || true
+    wait "$HOLDER_PID" 2>/dev/null || true
+    HOLDER_PID=""
+    sleep 1  # let the port free before uvicorn binds it
+  fi
+}
+
 bootstrap_model() {
   local dest="$VOLUME/${BOOTSTRAP_DIR:-DeepSeek-V4-Flash-0731-serve}"
   local base="${BASE_REPO:-deepseek-ai/DeepSeek-V4-Flash-0731}"
@@ -124,7 +165,9 @@ if ! RESOLVED="$(resolve_model_path)"; then
   echo "!!! No model tree found. MODEL_PATH='$MODEL_PATH'. Contents of $VOLUME:"
   ls -la "$VOLUME" 2>&1 || echo "  (volume not mounted — attach the network volume)"
   if [ "${BOOTSTRAP_MODEL:-0}" = "1" ]; then
+    start_health_holder
     bootstrap_model
+    stop_health_holder
     RESOLVED="$(resolve_model_path)" || {
       echo "!!! still no usable model tree after bootstrap"; exit 1; }
   else
@@ -170,7 +213,7 @@ echo "=== HRR sidecar (7090) ==="
 export HRR_DATA_DIR="${HRR_DATA_DIR:-/tmp/hrr-data}"
 # Must not be smaller than MAX_JSON_BODY: the gateway would accept a spill the
 # sidecar then rejects, capping real context ~8x below the advertised number.
-export HRR_MAX_BODY="${HRR_MAX_BODY:-536870912}"
+export HRR_MAX_BODY="${HRR_MAX_BODY:-34359738368}"
 cd /app/hrr-context/service
 python3 server.py 2>&1 | sed -u 's/^/[hrr] /' &
 
@@ -181,7 +224,7 @@ export HRR_SERVICE_TOKEN="${HRR_SERVICE_TOKEN:-hrr-lab-token}"
 export HRR_SERVICE_SECRET="${HRR_SERVICE_SECRET:-hrr-lab-token}"
 export UPSTREAM_OPENAI_BASE_URL="${UPSTREAM_OPENAI_BASE_URL:-http://127.0.0.1:8001/v1}"
 export UPSTREAM_MODEL_ID="$MODEL_PATH"
-export MAX_JSON_BODY="${MAX_JSON_BODY:-536870912}"
+export MAX_JSON_BODY="${MAX_JSON_BODY:-34359738368}"
 # 128M tokens: the proven ceiling is ~134M (85M words), bounded by MAX_JSON_BODY
 # rather than by recall. 8000000 undersold it 16x.
 export CLIENT_CONTEXT_LENGTH="${CLIENT_CONTEXT_LENGTH:-128000000}"
