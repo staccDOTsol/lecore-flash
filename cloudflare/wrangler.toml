@@ -1,0 +1,24 @@
+name = "lecore-front"
+main = "worker.js"
+compatibility_date = "2026-08-01"
+
+[vars]
+UPSTREAM_BASE_URL = "https://7kams7pp6wy6n9.api.runpod.ai"
+MODEL_ID = "deepseek-v4-flash"
+# 128M tokens: the readme proves 1:1 needle recall to ~85M words (~134M
+# tokens); the ceiling there was the 512MiB body cap, not retrieval. 8M was
+# the old code default and undersold it 16x.
+CLIENT_CONTEXT_LENGTH = "128000000"
+# Preemptive wake on /v1/models. "auth" = only callers with a valid gateway
+# key (anonymous pollers do not spend GPU); "all" = any hit; "off" = never.
+WARM_MODE = "auth"
+WARM_COOLDOWN_S = "600"
+
+# Cooldown state so a burst of discovery calls collapses into one wake.
+[[kv_namespaces]]
+binding = "WARM"
+id = "f9c853bf69b344e887d520b74e150689"
+
+# Secrets are NOT set here — they would end up in git. Set them with:
+#   wrangler secret put RUNPOD_API_KEY
+#   wrangler secret put GATEWAY_API_KEYS

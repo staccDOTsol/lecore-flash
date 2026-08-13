@@ -1,0 +1,9 @@
+.git
+.venv
+.claude
+.claude-ide
+.grok
+__pycache__
+*.pyc
+*.tgz
+cloudflare
