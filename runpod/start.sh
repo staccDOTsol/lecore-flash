@@ -52,7 +52,9 @@ vllm serve "$MODEL_PATH" \
 
 echo "=== HRR sidecar (7090) ==="
 export HRR_DATA_DIR="${HRR_DATA_DIR:-/tmp/hrr-data}"
-export HRR_MAX_BODY="${HRR_MAX_BODY:-64000000}"
+# Must not be smaller than MAX_JSON_BODY: the gateway would accept a spill the
+# sidecar then rejects, capping real context ~8x below the advertised number.
+export HRR_MAX_BODY="${HRR_MAX_BODY:-536870912}"
 cd /app/hrr-context/service
 python3 server.py > /var/log/hrr.log 2>&1 &
 
@@ -64,5 +66,48 @@ export HRR_SERVICE_SECRET="${HRR_SERVICE_SECRET:-hrr-lab-token}"
 export UPSTREAM_OPENAI_BASE_URL="${UPSTREAM_OPENAI_BASE_URL:-http://127.0.0.1:8001/v1}"
 export UPSTREAM_MODEL_ID="$MODEL_PATH"
 export MAX_JSON_BODY="${MAX_JSON_BODY:-536870912}"
-export CLIENT_CONTEXT_LENGTH="${CLIENT_CONTEXT_LENGTH:-8000000}"
+# 128M tokens: the proven ceiling is ~134M (85M words), bounded by MAX_JSON_BODY
+# rather than by recall. 8000000 undersold it 16x.
+export CLIENT_CONTEXT_LENGTH="${CLIENT_CONTEXT_LENGTH:-128000000}"
+
+# RunPod probes health on $PORT_HEALTH, which it may set to something other
+# than $PORT (80 was observed). Nothing listens there, so the worker would
+# never go healthy and never receive traffic — indistinguishable from a failed
+# model load. Mirror the gateway's readiness-gated /ping onto that port.
+if [ -n "${PORT_HEALTH:-}" ] && [ "$PORT_HEALTH" != "$PORT" ]; then
+  echo "=== health mirror :$PORT_HEALTH -> 127.0.0.1:$PORT/ping ==="
+  python3 - "$PORT_HEALTH" "$PORT" > /var/log/health.log 2>&1 <<'PY' &
+import sys, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+HEALTH_PORT, GATEWAY_PORT = int(sys.argv[1]), int(sys.argv[2])
+
+
+class Mirror(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        try:
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{GATEWAY_PORT}/ping", timeout=3
+            ) as r:
+                code, body = r.status, r.read()
+        except urllib.error.HTTPError as e:
+            code, body = e.code, e.read()
+        except Exception:
+            # Gateway not up yet: report loading, never a false healthy.
+            code, body = 503, b'{"status":"loading","ready":false}'
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+HTTPServer(("0.0.0.0", HEALTH_PORT), Mirror).serve_forever()
+PY
+fi
+
+echo "=== gateway on 0.0.0.0:$PORT ==="
 exec uvicorn app:app --host 0.0.0.0 --port "$PORT" --log-level info

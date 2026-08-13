@@ -191,6 +191,20 @@ export default {
       );
     }
 
+    // Cloudflare caps request bodies (~100MB on Free/Pro) well below the
+    // gateway's 512MB. Say so plainly instead of letting the edge return an
+    // opaque 413 that looks like the model choked.
+    const declared = Number(request.headers.get('content-length') || '0');
+    const cap = Number(env.MAX_BODY_BYTES || String(95 * 1024 * 1024));
+    if (declared && declared > cap) {
+      return apiError(
+        `Request body ${declared} bytes exceeds the ${cap}-byte edge limit. ` +
+          'Prompts this large must go direct to the inference endpoint.',
+        'body_too_large',
+        413,
+      );
+    }
+
     const headers = new Headers();
     for (const [k, v] of request.headers) {
       if (!DROP.has(k.toLowerCase())) headers.set(k, v);
