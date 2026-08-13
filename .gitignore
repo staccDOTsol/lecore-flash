@@ -1,0 +1,20 @@
+# build / runtime
+.venv/
+__pycache__/
+*.pyc
+*.log
+*.jsonl
+dogfood-keys.json
+sticky.json
+usage_events.jsonl
+
+# harness
+.claude/
+.claude-ide/
+.grok/
+
+# snapshots
+flash-spill-gw.tgz
+
+# OS
+.DS_Store
