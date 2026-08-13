@@ -195,10 +195,14 @@ PORT="${PORT:-${GATEWAY_PORT:-8000}}"
 # telemetry read 0 bytes VRAM / 0% GPU. Prefixed so the three processes are
 # distinguishable in one stream.
 echo "=== vLLM serving $MODEL_PATH (TP=$TP) ==="
+# --kv-cache-dtype fp8 is REQUIRED, not a tuning knob: DeepSeek-V4's
+# fp8_ds_mla attention layout asserts on anything else and both workers die
+# with "fp8_ds_mla layout only supports fp8 kv-cache, got auto".
 vllm serve "$MODEL_PATH" \
   --trust-remote-code \
   --tensor-parallel-size "$TP" \
   --enable-expert-parallel \
+  --kv-cache-dtype "${KV_CACHE_DTYPE:-fp8}" \
   --port 8001 \
   2>&1 | sed -u 's/^/[vllm] /' &
 
