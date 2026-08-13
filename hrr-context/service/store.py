@@ -344,12 +344,36 @@ class ContextStore:
                 ctx["items"] = [it for it in ctx["items"] if it.get("id") not in want]
                 unbound = before - len(ctx["items"])
             ctx["updated_at"] = time.time()
+            # Unbind used to leave zlib blobs on disk. That is how the
+            # 100M wiki run was recoverable after all:true, and it is
+            # also a leak. Drop any blob no remaining item still hashes.
+            self._drop_orphan_blobs(context_id, ctx["items"])
             self._write(ctx)
             return {
                 "object": "hrr.unbind",
                 "context_id": context_id,
                 "unbound": unbound,
             }
+
+    def _drop_orphan_blobs(self, context_id: str, items: List[dict]) -> None:
+        blobs = self._holo_dir(context_id) / "blobs"
+        if not blobs.is_dir():
+            return
+        keep = {str(it.get("hash") or "") for it in items}
+        keep.discard("")
+        try:
+            names = os.listdir(blobs)
+        except OSError:
+            return
+        for name in names:
+            if name in keep:
+                continue
+            bp = blobs / name
+            try:
+                if bp.is_file():
+                    bp.unlink()
+            except OSError:
+                pass
 
     def list_items(self, tenant_id: str, context_id: str) -> List[dict]:
         with self._lock:

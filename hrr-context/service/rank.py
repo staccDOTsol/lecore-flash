@@ -38,19 +38,33 @@ def tokenize(text: str):
     return (text or "").lower().translate(_TRANS).split()
 
 
-def _phrase(text: str) -> np.ndarray:
+def _phrase(text: str, df: dict | None = None, n_docs: int = 0) -> np.ndarray:
+    """Fable-5 / Vertex: w = log1p(tf) * log(N/df). df==N => weight 0."""
     cnt = Counter(tokenize(text))
     if not cnt:
         return np.zeros(DIM, dtype=float)
-    parts = [math.log1p(c) * _TOKS.get(tok) for tok, c in cnt.items()]
-    return bundle(parts)
+    parts = []
+    for tok, c in cnt.items():
+        w = math.log1p(c)
+        if df is not None and n_docs:
+            w *= math.log(n_docs / max(1, int(df.get(tok, 1))))
+        if w > 0.0:
+            parts.append(w * _TOKS.get(tok))
+    return bundle(parts) if parts else np.zeros(DIM, dtype=float)
 
 
-def _record(text: str, iid: str = "") -> np.ndarray:
-    fields = {"kind": "passage"}
-    if iid:
-        fields["id"] = iid
-    return bundle([encode_record(fields, _SHAPE), bind(_CONTENT, _phrase(text))])
+def _record(text: str, iid: str = "", df: dict | None = None, n_docs: int = 0) -> np.ndarray:
+    # Phrase only. encode_record({kind: "passage"}) is identical on every
+    # item *and* the query, so Index.nearest collapsed to ~0.42 cosine
+    # and the needle never made top-5. iid is unused for geometry.
+    del iid
+    return bind(_CONTENT, _phrase(text, df=df, n_docs=n_docs))
+
+
+def _unit_rows(M: np.ndarray) -> np.ndarray:
+    n = np.linalg.norm(M, axis=1, keepdims=True)
+    n[n == 0] = 1.0
+    return M / n
 
 
 def estimate_tokens(text: str) -> int:
@@ -58,7 +72,7 @@ def estimate_tokens(text: str) -> int:
 
 
 def item_vector(text: str, iid: str = "") -> list:
-    """Bind-time record: encode_record({kind, id}) bundled with bind(CONTENT, phrase)."""
+    """Bind-time record: bind(CONTENT, phrase). No shared kind atom."""
     v = np.asarray(_record(text, iid), dtype=np.float32)
     n = float(np.linalg.norm(v))
     if n:
@@ -66,48 +80,173 @@ def item_vector(text: str, iid: str = "") -> list:
     return v.tolist()
 
 
-def rank_stored(query: str, items: list, top_k: int = 8):
-    """Index.nearest (CAPABILITIES: Memory, search & recall). Superposition
-    score_all is the packed readout; ISA-1 ties via argmax_tiebreak."""
-    vecs, keep = [], []
+# Fable-5: ~80-token leaf (~512 chars) stays under 0.1*DIM capacity.
+_CHUNK = int(os.environ.get("HRR_CHUNK_CHARS") or "512")
+_MAX_CHUNKS = int(os.environ.get("HRR_MAX_CHUNKS") or "8")
+_STOP = {
+    "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with",
+    "is", "it", "as", "at", "by", "be", "this", "that", "what", "which",
+    "was", "are", "from", "have", "has", "had", "not", "but", "if", "or",
+    "answer", "with", "only", "number", "please", "how", "does", "did",
+}
+
+
+def _token_positions(text: str, tok: str, limit: int = 8):
+    """Word-boundary hits for one token. Cap the scan — do not walk every 'the'."""
+    hits = []
+    if not text or len(tok) < 3:
+        return hits
+    ntext = len(text)
+    for var in (tok, tok.capitalize(), tok.upper()):
+        start = 0
+        n = len(var)
+        while len(hits) < limit:
+            pos = text.find(var, start)
+            if pos < 0:
+                break
+            before = pos == 0 or not text[pos - 1].isalnum()
+            after = pos + n >= ntext or not text[pos + n].isalnum()
+            if before and after:
+                hits.append(pos)
+            start = pos + n
+        if len(hits) >= limit:
+            break
+    return hits
+
+
+def _content_toks(query: str):
+    return [t for t in tokenize(query) if t not in _STOP and len(t) >= 4]
+
+
+def _df(items, toks):
+    """How many items contain each query token (one find each — not a full scan)."""
+    df = {t: 0 for t in toks}
     for it in items:
-        v = it.get("vec")
-        if v:
-            vecs.append(np.asarray(v, dtype=np.float32))
-            keep.append(it)
-    if not keep:
-        return None
+        text = it.get("text") or ""
+        if not text:
+            continue
+        for t in toks:
+            if _token_positions(text, t, limit=1):
+                df[t] += 1
+    return df
 
-    M = np.vstack(vecs)
-    q = np.asarray(_record(query), dtype=np.float32)
-    if float(np.linalg.norm(q)) == 0.0:
-        return [(it, 0.0) for it in keep[: max(0, top_k)]]
 
-    labels = [it.get("id") or str(i) for i, it in enumerate(keep)]
+def _query_chunks(text: str, toks, width: int = _CHUNK, cap: int = _MAX_CHUNKS):
+    """Leaves for Index.nearest. One 1024-d phrase cannot hold 3M words
+    (superposed capacity ~0.1D). Query is Index over these leaves."""
+    if not text or not toks:
+        return []
+    used, out = [], []
+    half = width // 2
+    n = len(text)
+    for tok in toks:
+        for pos in _token_positions(text, tok, limit=4):
+            if any(abs(pos - u) < half for u in used):
+                continue
+            used.append(pos)
+            a = max(0, pos - half)
+            b = min(n, a + width)
+            a = max(0, b - width)
+            out.append(text[a:b])
+            if len(out) >= cap:
+                return out
+    return out
+
+
+def _index_hits(q: np.ndarray, vecs: list, labels: list, top_k: int):
+    """leCore Index.nearest — the query door. Not a homemade scan."""
+    M = np.vstack(vecs).astype(np.float32)
+    c = M.mean(axis=0)
+    M = _unit_rows(M - c)
+    q = np.asarray(q, dtype=np.float32) - c
+    qn = float(np.linalg.norm(q))
+    if qn:
+        q = q / qn
     if Index is not None:
-        hits = Index(M, labels=labels).nearest(q, k=max(1, top_k))
-        by_id = {it.get("id"): it for it in keep}
-        out = []
-        for lab, score in hits:
-            it = by_id.get(lab)
-            if it is not None:
-                out.append((it, float(score)))
-        return out
-
-    keys = np.stack([_SHAPE.role("item:" + (it.get("id") or str(i))) for i, it in enumerate(keep)])
+        return Index(M, labels=labels).nearest(q, k=max(1, top_k))
+    keys = np.stack([_SHAPE.role("leaf:" + lab) for lab in labels])
     S = pack(keys, M)
     scores = np.asarray(score_all(S, keys, q), dtype=float)
-    order = []
+    out = []
     work = scores.copy()
-    for _ in range(min(max(0, top_k), len(keep))):
+    for _ in range(min(max(0, top_k), len(labels))):
         j = int(argmax_tiebreak(work))
-        order.append(j)
+        out.append((labels[j], float(scores[j])))
         work[j] = -np.inf
-    return [(keep[i], float(scores[i])) for i in order]
+    return out
+
+
+def rank_stored(query: str, items: list, top_k: int = 8):
+    """Query via Index.nearest on phrase-leaves, not on a 3M-word bag.
+
+    leCore Index is the search home. A 1024-d bind(CONTENT, phrase(19MB))
+    is past the flat capacity law; nearest then returns wiki-mode noise.
+    Leaves are query-overlapping chunks. Index ranks those.
+    """
+    qtoks = _content_toks(query)
+    n_docs = max(1, len(items))
+    df = _df(items, qtoks) if qtoks else {}
+    # Anchor leaves on high-IDF query tokens (df < N/2). Template
+    # words with df==N get idf 0 and are not anchors.
+    rare = [t for t in qtoks if df.get(t, 0) < max(2, n_docs // 2)]
+    leaf_toks = rare or qtoks
+
+    windows = []
+    extra = set()
+    for i, it in enumerate(items):
+        text = it.get("text") or ""
+        iid = it.get("id") or str(i)
+        chunks = _query_chunks(text, leaf_toks) if text else []
+        if not chunks:
+            continue
+        for ci, ch in enumerate(chunks):
+            windows.append((it, iid, ci, ch))
+            extra.update(_content_toks(ch))
+    need = [t for t in extra if t not in df]
+    if need:
+        df.update(_df(items, need))
+
+    q = np.asarray(_record(query, df=df, n_docs=n_docs), dtype=np.float32)
+    if float(np.linalg.norm(q)) == 0.0:
+        return [(it, 0.0) for it in items[: max(0, top_k)]]
+
+    vecs, labels, owners = [], [], []
+    for it, iid, ci, ch in windows:
+        v = np.asarray(_record(ch, df=df, n_docs=n_docs), dtype=np.float32)
+        if float(np.linalg.norm(v)) == 0.0:
+            continue
+        vecs.append(v)
+        labels.append("%s#%d" % (iid, ci))
+        owners.append(it)
+    if not vecs:
+        for i, it in enumerate(items):
+            v = it.get("vec")
+            if v:
+                vecs.append(np.asarray(v, dtype=np.float32))
+                labels.append(it.get("id") or str(i))
+                owners.append(it)
+    if not vecs:
+        return None
+
+    hits = _index_hits(q, vecs, labels, top_k=max(top_k * 3, top_k))
+    by_lab = {lab: it for lab, it in zip(labels, owners)}
+    seen, out = set(), []
+    for lab, score in hits:
+        it = by_lab.get(lab)
+        if it is None:
+            continue
+        iid = it.get("id")
+        if iid in seen:
+            continue
+        seen.add(iid)
+        out.append((it, float(score)))
+        if len(out) >= max(0, top_k):
+            break
+    return out
 
 
 def rank_items(query: str, items: list, top_k: int = 8):
-    """Unindexed items: still encode_record + Index, not a bag-of-words scan."""
+    """Unindexed items: phrase bind + Index, not a bag-of-words scan."""
     if not items:
         return []
     filled = []
