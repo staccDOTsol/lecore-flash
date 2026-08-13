@@ -1,0 +1,14 @@
+# lecore responder — always-on CPU endpoint for /v1 and /v1/models.
+# Deliberately does NOT contain vLLM, the gateway or HRR: it must boot in
+# seconds and stay warm (minWorkers=1, idleTimeout=0) so OpenRouter can
+# discover the model without waking the scale-to-0 inference endpoint.
+FROM python:3.11-slim
+
+WORKDIR /app
+RUN pip install --no-cache-dir "fastapi>=0.115.0" "uvicorn[standard]>=0.32.0"
+
+COPY responder.py .
+
+ENV PORT=8000
+EXPOSE 8000
+CMD ["python3", "responder.py"]

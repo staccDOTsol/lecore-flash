@@ -2,7 +2,42 @@
 # lecore deepseek-v4-flash — full stack boot: vLLM (model) + HRR sidecar + gateway.
 set -euo pipefail
 
-MODEL_PATH="${MODEL_PATH:-/runpod-volume/DeepSeek-V4-Flash-0731}"
+VOLUME="${RUNPOD_VOLUME:-/runpod-volume}"
+MODEL_PATH="${MODEL_PATH:-$VOLUME/DeepSeek-V4-Flash-0731}"
+
+# Resolve the model dir instead of trusting a hand-typed MODEL_PATH. An env var
+# that is off by one character (-serve suffix, casing) otherwise crash-loops the
+# worker with a vLLM stack trace that reads like a GPU problem. If MODEL_PATH is
+# not a real dir, scan the volume for a HF tree (config.json + a .safetensors),
+# preferring a *-serve dir since that is where the patched shard is copied in.
+resolve_model_path() {
+  local cand
+  if [ -d "$MODEL_PATH" ] && [ -f "$MODEL_PATH/config.json" ]; then
+    printf '%s' "$MODEL_PATH"; return 0
+  fi
+  shopt -s nullglob
+  for cand in "$VOLUME"/*serve* "$VOLUME"/*; do
+    [ -d "$cand" ] || continue
+    [ -f "$cand/config.json" ] || continue
+    set -- "$cand"/*.safetensors
+    [ -e "$1" ] || continue
+    printf '%s' "$cand"; return 0
+  done
+  return 1
+}
+
+if RESOLVED="$(resolve_model_path)"; then
+  if [ "$RESOLVED" != "$MODEL_PATH" ]; then
+    echo "=== MODEL_PATH '$MODEL_PATH' not usable; resolved to '$RESOLVED' ==="
+  fi
+  MODEL_PATH="$RESOLVED"
+else
+  echo "!!! No model tree found. MODEL_PATH='$MODEL_PATH'. Contents of $VOLUME:"
+  ls -la "$VOLUME" 2>&1 || echo "  (volume not mounted — attach the network volume)"
+  echo "!!! Set MODEL_PATH to one of the directories above (needs config.json + *.safetensors)."
+  exit 1
+fi
+
 TP="${TENSOR_PARALLEL:-2}"
 # RunPod LB injects PORT for the container's HTTP listener; GATEWAY_PORT wins.
 PORT="${GATEWAY_PORT:-${PORT:-8000}}"
