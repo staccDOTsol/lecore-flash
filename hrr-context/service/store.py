@@ -7,8 +7,11 @@ import os
 import re
 import threading
 import time
+import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+import numpy as np
 
 try:
     from .ulid import new_ulid
@@ -37,12 +40,54 @@ class ContextStore:
         safe = "".join(c for c in context_id if c.isalnum() or c in "_-")
         return self.root / f"{safe}.json"
 
+    def _holo_dir(self, context_id: str) -> Path:
+        safe = "".join(c for c in context_id if c.isalnum() or c in "_-")
+        return self.root / safe
+
     def _write(self, ctx: dict) -> None:
-        path = self._path(ctx["context_id"])
-        tmp = path.with_suffix(".tmp")
-        data = json.dumps(ctx, indent=2, sort_keys=True)
-        tmp.write_text(data)
-        os.replace(tmp, path)
+        """Persist with leCore-shaped compression, not pretty JSON.
+
+        Vectors go in a compressed .npz (float32 — cosine-safe, half the
+        JSON-float bloat). Passage bytes are zlib'd once per content-hash
+        (dedup). JSON is no longer the store.
+        """
+        d = self._holo_dir(ctx["context_id"])
+        d.mkdir(parents=True, exist_ok=True)
+        blobs = d / "blobs"
+        blobs.mkdir(exist_ok=True)
+        items = ctx.get("items") or []
+        ids, hashes, seen, added = [], [], [], []
+        vecs = []
+        for it in items:
+            iid = str(it["id"])
+            h = str(it.get("hash") or "")
+            ids.append(iid)
+            hashes.append(h)
+            seen.append(int(it.get("seen") or 1))
+            added.append(float(it.get("added_at") or 0))
+            v = it.get("vec")
+            vecs.append(np.asarray(v if v else [0.0] * 1024, dtype=np.float32))
+            bp = blobs / (h or iid)
+            if not bp.exists():
+                bp.write_bytes(zlib.compress((it.get("text") or "").encode("utf-8"), 9))
+        np.savez_compressed(
+            d / "state.npz",
+            ids=np.asarray(ids),
+            hashes=np.asarray(hashes),
+            seen=np.asarray(seen, dtype=np.int32),
+            added=np.asarray(added, dtype=np.float64),
+            vecs=np.stack(vecs) if vecs else np.zeros((0, 1024), dtype=np.float32),
+            tenant=np.asarray(ctx["tenant_id"]),
+            created=np.asarray(float(ctx.get("created_at") or 0.0)),
+            disabled=np.asarray(int(bool(ctx.get("disabled")))),
+        )
+        # drop any leftover pretty-JSON from the old store
+        old = self._path(ctx["context_id"])
+        if old.exists():
+            try:
+                old.unlink()
+            except OSError:
+                pass
 
     def _quarantine(self, path: Path, reason: str) -> None:
         """Move damaged store file aside so we fail closed (404) instead of 500."""
@@ -87,7 +132,57 @@ class ContextStore:
             out.append(kept)
         return out
 
+    def _load_holo(self, context_id: str) -> Optional[dict]:
+        d = self._holo_dir(context_id)
+        state = d / "state.npz"
+        if not state.exists():
+            return None
+        try:
+            z = np.load(state, allow_pickle=False)
+            ids = [str(x) for x in z["ids"].tolist()]
+            hashes = [str(x) for x in z["hashes"].tolist()]
+            seen = z["seen"].tolist() if "seen" in z.files else [1] * len(ids)
+            added = z["added"].tolist() if "added" in z.files else [0] * len(ids)
+            vecs = z["vecs"]
+            tenant = str(z["tenant"])
+            created = float(z["created"]) if "created" in z.files else 0.0
+            disabled = bool(int(z["disabled"])) if "disabled" in z.files else False
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        blobs = d / "blobs"
+        items = []
+        for i, iid in enumerate(ids):
+            h = hashes[i] if i < len(hashes) else ""
+            bp = blobs / (h or iid)
+            text = ""
+            if bp.exists():
+                try:
+                    text = zlib.decompress(bp.read_bytes()).decode("utf-8")
+                except (OSError, zlib.error, UnicodeDecodeError):
+                    text = ""
+            rec = {
+                "id": iid,
+                "text": text,
+                "hash": h,
+                "seen": int(seen[i]) if i < len(seen) else 1,
+                "added_at": float(added[i]) if i < len(added) else 0,
+                "metadata": {},
+            }
+            if i < len(vecs):
+                rec["vec"] = vecs[i].astype(np.float32).tolist()
+            items.append(rec)
+        return {
+            "context_id": context_id,
+            "tenant_id": tenant,
+            "created_at": created,
+            "disabled": disabled,
+            "items": self._sanitize_items(items),
+        }
+
     def _load(self, context_id: str) -> Optional[dict]:
+        holo = self._load_holo(context_id)
+        if holo is not None:
+            return holo
         path = self._path(context_id)
         if not path.exists():
             return None

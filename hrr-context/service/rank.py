@@ -1,8 +1,8 @@
-"""Holographic (VSA/HRR) ranker — leCore-style phrase vectors + cosine recall,
-with idf term weighting so corpus-wide filler tokens don't drown the signal.
+"""Ranker on the real leCore kernel — not a lookalike.
 
-phrase(text) = Σ idf(tok)·count(tok)·atom(tok); atoms are deterministic (fnv1a),
-so the geometry rebuilds from text on demand. numpy only.
+Passage = bind(CONTENT, bundle(token atoms)). Query is the same. Recall is
+holographic_ai.cosine. Atoms come from Vocabulary(derived=True) so they
+regenerate from (seed, name). No hand-rolled fnv1a RNG, no homebrew bind.
 """
 import math
 import os
@@ -10,44 +10,32 @@ from collections import Counter
 
 import numpy as np
 
+from _lecore import import_kernel
+
+_ROOT, Vocabulary, bind, bundle, cosine = import_kernel()
+
 DIM = int(os.environ.get("HRR_DIM") or "1024")
 _PUNCT = ".,;:!?()[]{}'\"`~@#$%^&*_=+<>|/\\"
 _TRANS = str.maketrans(_PUNCT, " " * len(_PUNCT))
-_ATOMS: dict = {}
-
-
-def _fnv1a(s: str) -> int:
-    h = 0xCBF29CE484222325
-    for b in s.encode():
-        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
-    return h
+_TOKS = Vocabulary(DIM, seed=0, derived=True)
+_ROLES = Vocabulary(DIM, seed=1, derived=True, unitary=True)
+_CONTENT = _ROLES.get("CONTENT")
 
 
 def tokenize(text: str):
     return (text or "").lower().translate(_TRANS).split()
 
 
-def _atom(tok: str) -> np.ndarray:
-    a = _ATOMS.get(tok)
-    if a is None:
-        rng = np.random.default_rng(_fnv1a("atom:" + tok))
-        v = rng.standard_normal(DIM).astype(np.float32)
-        _ATOMS[tok] = a = v / np.linalg.norm(v)
-    return a
+def _phrase(text: str) -> np.ndarray:
+    cnt = Counter(tokenize(text))
+    if not cnt:
+        return np.zeros(DIM, dtype=float)
+    parts = [math.log1p(c) * _TOKS.get(tok) for tok, c in cnt.items()]
+    return bundle(parts)
 
 
-def _phrase(cnt: Counter, idf: dict) -> np.ndarray:
-    v = np.zeros(DIM, dtype=np.float32)
-    for tok, c in cnt.items():
-        w = idf.get(tok, 0.0)
-        if w > 0.0:
-            v += (w * c) * _atom(tok)
-    n = float(np.linalg.norm(v))
-    return v if n == 0.0 else v / n
-
-
-def _cos(a: np.ndarray, b: np.ndarray) -> float:
-    return float(np.dot(a, b) / (float(np.linalg.norm(a)) * float(np.linalg.norm(b)) + 1e-12))
+def _record(text: str) -> np.ndarray:
+    return bind(_CONTENT, _phrase(text))
 
 
 def estimate_tokens(text: str) -> int:
@@ -63,14 +51,11 @@ def item_vector(text: str) -> list:
     subtracting the centroid (see rank_stored) — same effect, and it survives
     incremental writes.
     """
-    cnt = Counter(tokenize(text))
-    v = np.zeros(DIM, dtype=np.float32)
-    for tok, c in cnt.items():
-        v += math.log1p(c) * _atom(tok)
+    v = np.asarray(_record(text), dtype=np.float32)
     n = float(np.linalg.norm(v))
     if n:
         v /= n
-    return [round(float(x), 6) for x in v]
+    return v.tolist()
 
 
 def rank_stored(query: str, items: list, top_k: int = 8):
@@ -98,9 +83,7 @@ def rank_stored(query: str, items: list, top_k: int = 8):
         norms = np.linalg.norm(M, axis=1, keepdims=True)
         M = M / np.where(norms == 0.0, 1.0, norms)
 
-    q = np.zeros(DIM, dtype=np.float32)
-    for tok, c in Counter(tokenize(query)).items():
-        q += math.log1p(c) * _atom(tok)
+    q = np.asarray(_record(query), dtype=np.float32)
     qn = float(np.linalg.norm(q))
     if qn == 0.0:
         return [(it, 0.0) for it in keep[: max(0, top_k)]]
@@ -112,32 +95,12 @@ def rank_stored(query: str, items: list, top_k: int = 8):
 
 
 def rank_items(query: str, items: list, top_k: int = 8):
-    """Return (item, score) highest-first; score = idf-weighted cosine to query.
-
-    Legacy full-scan path, kept for items bound before vectors were stored.
-    """
+    """Legacy path for items bound before vectors were stored. Still leCore cosine."""
     if not items:
         return []
-    q_toks = tokenize(query)
-    docs = [tokenize(it.get("text") or "") for it in items]
-    df: Counter = Counter()
-    for d in docs:
-        df.update(set(d))
-    N = len(docs)
-    idf = {}
-    for t in set(df):
-        d = df[t]
-        # corpus-wide filler (appears in ~all items) → zero weight
-        idf[t] = 0.0 if (d / N) >= 0.9 else math.log((N + 1.0) / (d + 1.0))
-    for t in set(q_toks):
-        idf.setdefault(t, math.log((N + 1.0) / 1.0))
-
-    q = _phrase(Counter(q_toks), idf)
+    q = _record(query)
     if float(np.linalg.norm(q)) == 0.0:
         return [(it, 0.0) for it in items[: max(0, top_k)]]
-
-    scored = []
-    for it, d in zip(items, docs):
-        scored.append((_cos(q, _phrase(Counter(d), idf)), it))
+    scored = [(cosine(q, _record(it.get("text") or "")), it) for it in items]
     scored.sort(key=lambda x: (-x[0], x[1].get("id") or ""))
     return [(it, s) for s, it in scored[: max(0, top_k)]]
