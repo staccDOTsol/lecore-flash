@@ -39,8 +39,12 @@ else
 fi
 
 TP="${TENSOR_PARALLEL:-2}"
-# RunPod LB injects PORT for the container's HTTP listener; GATEWAY_PORT wins.
-PORT="${GATEWAY_PORT:-${PORT:-8000}}"
+# RunPod injects PORT and its load balancer forwards traffic THERE, so PORT
+# must win. Letting GATEWAY_PORT override it bound uvicorn to 8000 while the
+# LB kept posting to 80, which surfaces as a 400 from RunPod's edge and looks
+# like a malformed request rather than a port mismatch. GATEWAY_PORT is now
+# only a fallback for running outside RunPod.
+PORT="${PORT:-${GATEWAY_PORT:-8000}}"
 
 echo "=== vLLM serving $MODEL_PATH (TP=$TP) ==="
 vllm serve "$MODEL_PATH" \
