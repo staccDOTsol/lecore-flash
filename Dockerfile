@@ -13,7 +13,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py .
 COPY hrr-context ./hrr-context
+COPY vendor/lecore /app/lecore
 COPY start-runpod.sh ./start.sh
+ENV LECORE_PATH=/app/lecore
+ENV PYTHONPATH=/app/lecore
 RUN chmod +x start.sh
 
 EXPOSE 8000

@@ -12,6 +12,7 @@ def lecore_root() -> str:
         os.path.expanduser("~/core/leCore"),
         os.path.expanduser("~/leCore"),
         "/app/lecore",
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "vendor", "lecore")),
         os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "leCore")),
     ]
     for p in candidates:
@@ -59,9 +60,9 @@ def import_memory():
             hierarchical_recall,
         )
         from holographic.misc.holographic_determinism import argmax_tiebreak  # noqa: E402
-        import lecore as _lc  # noqa: E402
+        from holographic.misc.holographic_unified import UnifiedMind  # noqa: E402
 
-        mind = _lc.UnifiedMind()
+        mind = UnifiedMind()
         return {
             "root": root,
             "packaged": True,

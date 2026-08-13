@@ -222,6 +222,8 @@ VLLM_PID=$!
 ) &
 
 echo "=== HRR sidecar (7090) ==="
+export LECORE_PATH="${LECORE_PATH:-/app/lecore}"
+export PYTHONPATH="${LECORE_PATH}${PYTHONPATH:+:$PYTHONPATH}"
 export HRR_DATA_DIR="${HRR_DATA_DIR:-/tmp/hrr-data}"
 # Must not be smaller than MAX_JSON_BODY: the gateway would accept a spill the
 # sidecar then rejects, capping real context ~8x below the advertised number.
