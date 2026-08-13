@@ -24,7 +24,7 @@ from typing import Any, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Header, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 DIR = Path(__file__).resolve().parent
 KEYS_PATH = Path(os.environ.get("GATEWAY_KEYS_PATH", str(DIR / "dogfood-keys.json")))
@@ -872,10 +872,21 @@ async def _upstream_ready() -> bool:
 
 
 @app.get("/ping")
-async def ping() -> JSONResponse:
-    if PING_ALWAYS_OK or await _upstream_ready():
+async def ping() -> Response:
+    # 204 MUST carry no body (RFC 9110 15.3.5). Returning JSON with a 204 makes
+    # uvicorn declare Content-Length: 0 and then overflow it —
+    # "RuntimeError: Response content longer than Content-Length" on every
+    # health probe, so RunPod never sees a clean response and the worker never
+    # goes healthy. Bodyless Response for 204; JSON only on 200.
+    try:
+        ready = PING_ALWAYS_OK or await _upstream_ready()
+    except Exception:
+        # A probe must never 500: an unhandled error here reads as "unhealthy"
+        # rather than "still loading" and gets the worker recycled mid-load.
+        ready = False
+    if ready:
         return JSONResponse({"status": "ok", "ready": True})
-    return JSONResponse({"status": "loading", "ready": False}, status_code=204)
+    return Response(status_code=204)
 
 
 @v1.get("/models")
