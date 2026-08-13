@@ -55,6 +55,12 @@ async def healthz():
     return JSONResponse({"ok": True})
 
 
+@app.get("/ping")
+async def ping():
+    # RunPod load-balancer health probe. Stateless service — ready at boot.
+    return JSONResponse({"status": "ok", "ready": True})
+
+
 if __name__ == "__main__":
     import uvicorn
 

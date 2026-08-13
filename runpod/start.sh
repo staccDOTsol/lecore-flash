@@ -4,7 +4,8 @@ set -euo pipefail
 
 MODEL_PATH="${MODEL_PATH:-/runpod-volume/DeepSeek-V4-Flash-0731}"
 TP="${TENSOR_PARALLEL:-2}"
-PORT="${GATEWAY_PORT:-8000}"
+# RunPod LB injects PORT for the container's HTTP listener; GATEWAY_PORT wins.
+PORT="${GATEWAY_PORT:-${PORT:-8000}}"
 
 echo "=== vLLM serving $MODEL_PATH (TP=$TP) ==="
 vllm serve "$MODEL_PATH" \

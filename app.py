@@ -801,6 +801,46 @@ async def healthz() -> dict[str, Any]:
     return out
 
 
+# --- RunPod load-balancer health probe -------------------------------------
+# LB endpoints route traffic only to workers whose /ping returns 200. uvicorn
+# is up seconds after boot but vLLM is still pulling a 156GB model off the
+# network volume for minutes, so an unconditional 200 hands requests to a
+# worker that can only 502. Stay 503 until the upstream answers once, then
+# latch (the model does not unload). PING_ALWAYS_OK=1 reports ready from boot.
+_UPSTREAM_READY = False
+PING_ALWAYS_OK = (os.environ.get("PING_ALWAYS_OK") or "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
+
+async def _upstream_ready() -> bool:
+    global _UPSTREAM_READY
+    if _UPSTREAM_READY:
+        return True
+    if not UPSTREAM_OPENAI_BASE_URL or HTTP is None:
+        return False
+    base = UPSTREAM_OPENAI_BASE_URL.rstrip("/")
+    root = base[: -len("/v1")] if base.endswith("/v1") else base
+    for url in (f"{root}/health", f"{base}/models"):
+        try:
+            r = await HTTP.get(url, timeout=HEALTH_TIMEOUT)
+        except httpx.HTTPError:
+            continue
+        if r.status_code < 500:
+            _UPSTREAM_READY = True
+            return True
+    return False
+
+
+@app.get("/ping")
+async def ping() -> JSONResponse:
+    if PING_ALWAYS_OK or await _upstream_ready():
+        return JSONResponse({"status": "ok", "ready": True})
+    return JSONResponse({"status": "loading", "ready": False}, status_code=503)
+
+
 @v1.get("/models")
 async def list_models(_tenant: dict[str, str] = Depends(require_tenant)) -> dict[str, Any]:
     # Always the public alias. Never proxy raw vLLM ids to clients.
