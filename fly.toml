@@ -1,0 +1,35 @@
+# lecore public front door on Fly.
+#
+# Fly, not Cloudflare Workers: the Workers edge caps request bodies around
+# 100MB and the product's claim is a 512MB spill prompt. Fly's proxy streams
+# the body with no fixed cap.
+app = "lecore-front"
+primary_region = "yyz"
+
+[build]
+  dockerfile = "Dockerfile.responder"
+
+[env]
+  MODEL_ID = "deepseek-v4-flash"
+  CLIENT_CONTEXT_LENGTH = "128000000"
+  UPSTREAM_BASE_URL = "https://7kams7pp6wy6n9.api.runpod.ai"
+  WARM_MODE = "auth"
+  WARM_COOLDOWN_S = "600"
+  PORT = "8000"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # Always on: the whole point is instant /v1/models while the GPU sleeps.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

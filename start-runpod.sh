@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # lecore deepseek-v4-flash — full stack boot: vLLM (model) + HRR sidecar + gateway.
-set -euo pipefail
+
+# Unconditional first line, to both streams: RunPod showed a container that
+# started and exited 1 four times with NO output at all, which left "did the
+# script even run?" unanswerable. If this line is absent from the logs, the
+# failure is exec/permissions, not anything below it.
+echo "=== start.sh alive (pid $$) ===" | tee /dev/stderr
+
+set -uo pipefail
+# Deliberately NOT -e: a failure here must surface as a served diagnostic, not
+# a silent exit-1 crash loop that says nothing.
 
 VOLUME="${RUNPOD_VOLUME:-/runpod-volume}"
 MODEL_PATH="${MODEL_PATH:-$VOLUME/DeepSeek-V4-Flash-0731}"
@@ -19,8 +28,10 @@ resolve_model_path() {
   for cand in "$VOLUME"/*serve* "$VOLUME"/*; do
     [ -d "$cand" ] || continue
     [ -f "$cand/config.json" ] || continue
+    # Guard $1: with nullglob a shard-less dir leaves no positional params, and
+    # under `set -u` referencing $1 kills the subshell instead of skipping.
     set -- "$cand"/*.safetensors
-    [ -e "$1" ] || continue
+    [ "$#" -gt 0 ] && [ -e "$1" ] || continue
     printf '%s' "$cand"; return 0
   done
   return 1

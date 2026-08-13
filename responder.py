@@ -13,7 +13,10 @@ worker's RAM.
 
 Keep context_length in sync with the gateway's CLIENT_CONTEXT_LENGTH.
 """
+import asyncio
+import hmac
 import os
+import time
 
 import httpx
 from fastapi import FastAPI, Request
@@ -37,6 +40,54 @@ CONNECT_TIMEOUT = float(os.environ.get("CONNECT_TIMEOUT") or "30")
 # (GATEWAY_API_KEY, else whatever the caller sent). Unset = pass through.
 UPSTREAM_API_KEY = os.environ.get("UPSTREAM_API_KEY") or ""
 GATEWAY_API_KEY = os.environ.get("GATEWAY_API_KEY") or ""
+
+# Callers this front door accepts, comma-separated. MUST be set when
+# GATEWAY_API_KEY is set: that key is injected on the caller's behalf, so
+# without this check the front door would authenticate anyone who found it.
+FRONT_API_KEYS = [
+    k.strip() for k in (os.environ.get("FRONT_API_KEYS") or "").split(",") if k.strip()
+]
+# Preemptive wake: discovery usually precedes a chat, and a cold worker loads
+# 156GB. Cooldown because every wake bills GPU minutes whether or not a chat
+# follows. "auth" = only known callers may spend GPU; "all"; "off".
+WARM_MODE = (os.environ.get("WARM_MODE") or "auth").lower()
+WARM_COOLDOWN_S = float(os.environ.get("WARM_COOLDOWN_S") or "600")
+_last_warm = 0.0
+
+
+def _caller_key(request: Request) -> str:
+    auth = request.headers.get("authorization") or ""
+    if not auth.lower().startswith("bearer "):
+        return ""
+    return auth.split(" ", 1)[1].strip()
+
+
+def _key_accepted(token: str) -> bool:
+    if not FRONT_API_KEYS:
+        return True  # no allowlist configured: defer to the gateway's own check
+    return any(hmac.compare_digest(token, k) for k in FRONT_API_KEYS)
+
+
+async def _warm_upstream() -> None:
+    """Fire a bare request so RunPod scales a worker up from zero.
+
+    /healthz, not /ping: /ping is the load balancer's own health path and may
+    be answered by RunPod's proxy without ever reaching a worker.
+    """
+    global _last_warm
+    now = time.monotonic()
+    if now - _last_warm < WARM_COOLDOWN_S:
+        return
+    _last_warm = now
+    if CLIENT is None or not UPSTREAM_BASE_URL:
+        return
+    headers = {}
+    if UPSTREAM_API_KEY:
+        headers["Authorization"] = f"Bearer {UPSTREAM_API_KEY}"
+    try:
+        await CLIENT.get(f"{UPSTREAM_BASE_URL}/healthz", headers=headers, timeout=30)
+    except httpx.HTTPError:
+        pass  # best effort; never affects the client response
 
 # Hop-by-hop headers must not be forwarded (RFC 7230 6.1).
 _DROP_HEADERS = {
@@ -62,7 +113,11 @@ async def root():
 
 
 @app.get("/v1/models")
-async def models():
+async def models(request: Request):
+    if WARM_MODE == "all" or (
+        WARM_MODE == "auth" and FRONT_API_KEYS and _key_accepted(_caller_key(request))
+    ):
+        asyncio.create_task(_warm_upstream())
     return {
         "object": "list",
         "data": [
@@ -129,6 +184,19 @@ async def proxy(path: str, request: Request):
     bodies are streamed, so a 512MB spill prompt passes through without being
     held in memory.
     """
+    # Auth first: an unauthenticated caller must never wake a GPU worker, nor
+    # learn anything about how this front door is configured.
+    if not _key_accepted(_caller_key(request)):
+        return JSONResponse(
+            {
+                "error": {
+                    "message": "Missing or invalid API key. Expected Authorization: Bearer sk-lecore-...",
+                    "type": "invalid_request_error",
+                    "code": "invalid_api_key",
+                }
+            },
+            status_code=401,
+        )
     if not UPSTREAM_BASE_URL:
         return JSONResponse(
             {

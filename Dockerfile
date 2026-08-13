@@ -3,17 +3,17 @@
 # volume mounted at runtime). Boot: start.sh → vLLM (8001) + HRR (7090) + gateway (8000).
 FROM vllm/vllm-openai:v0.25.0
 
-# Paths are relative to the REPO ROOT: RunPod's GitHub builder uses the repo
-# root as build context regardless of where the Dockerfile lives. Bare
-# "COPY app.py" silently picked up the root copy and then died on start.sh,
-# which only exists under runpod/.
+# Everything lives at the repo root now. The old runpod/ subtree kept a second
+# copy of app.py that drifted from the root one — the image shipped a gateway
+# missing GATEWAY_API_KEYS and the X-Client-Authorization fallback while the
+# root copy had both. One copy, one source of truth.
 WORKDIR /app
-COPY runpod/requirements.txt .
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY runpod/app.py .
-COPY runpod/hrr-context ./hrr-context
-COPY runpod/start.sh ./start.sh
+COPY app.py .
+COPY hrr-context ./hrr-context
+COPY start-runpod.sh ./start.sh
 RUN chmod +x start.sh
 
 EXPOSE 8000

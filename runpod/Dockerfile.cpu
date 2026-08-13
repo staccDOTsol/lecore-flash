@@ -1,0 +1,17 @@
+# lecore CPU façade — gateway+HRR or always-on responder. No vLLM.
+# ROLE=responder|gateway (default gateway). Listen on $PORT (RunPod LB).
+FROM python:3.12-slim
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app.py responder.py ./
+COPY hrr-context ./hrr-context
+COPY start-cpu.sh ./start-cpu.sh
+RUN chmod +x start-cpu.sh && mkdir -p /var/log
+
+ENV PORT=8000
+ENV PORT_HEALTH=8000
+EXPOSE 8000
+CMD ["/app/start-cpu.sh"]
