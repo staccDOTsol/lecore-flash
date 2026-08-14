@@ -53,15 +53,15 @@
         <div data-el="div-27" style="font-size:13px; line-height:1.45; color:#9aa0a8">answered at 1M–5M where the model refused outright</div>
       </div>
       <div data-el="div-28" style="background:#0d0f12; padding:30px 24px 26px; display:flex; flex-direction:column; gap:10px">
-        <div data-el="div-29" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">0 – 4</div>
+        <div data-el="div-29" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">0–4</div>
         <div data-el="div-30" style="font-size:13px; line-height:1.45; color:#9aa0a8">lost to bge-base on nDCG — the trade, priced in</div>
       </div>
       <div data-el="div-31" style="background:#0d0f12; padding:30px 24px 26px; display:flex; flex-direction:column; gap:10px">
-        <div data-el="div-32" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">k = 8</div>
+        <div data-el="div-32" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">k=8</div>
         <div data-el="div-33" style="font-size:13px; line-height:1.45; color:#9aa0a8">the default we shipped dropped the answer under decoys — a config bug, since fixed</div>
       </div>
       <div data-el="stat-j0" style="background:#0d0f12; padding:30px 24px 26px; display:flex; flex-direction:column; gap:10px">
-        <div data-el="stat-j0-num" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">J = 0</div>
+        <div data-el="stat-j0-num" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">J=0</div>
         <div data-el="stat-j0-cap" style="font-size:13px; line-height:1.45; color:#9aa0a8">a question sharing zero vocabulary with its answer defeats the ranker — and more context does not help</div>
       </div>
     </div>
@@ -711,9 +711,143 @@
     <p data-el="sg-method" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method and the honest fine print: clean Vast RTX 4090, load average 1.5, embedding on GPU. bge-HNSW matched exact flat search on every corpus — identical on SciFact and ArguAna, within 0.007 hit on NFCorpus — so there is no ANN recall loss to exploit at these sizes. And on this box the embedders' <em data-el="sg-method-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#c6cad0">index build</em> was as fast or faster than our BM25 build (bge 11.3–15.5 s GPU vs leCore 15.8–50.5 s CPU): the §01 cost-to-first-answer win assumes no GPU is present. One boundary on everything above: the ranker is lexical — §07 measures the case where a question shares zero vocabulary with its answer, and the k lever does not survive it.</p>
   </section>
 
+  <section data-el="sn-section" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
+    <div data-el="sn-head" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px; flex-wrap:wrap">
+      <span data-el="sn-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">07</span>
+      <h2 data-el="sn-h2" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Semantic NIAH — zero overlap</h2>
+      <span data-el="sn-badge-done" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#0a0b0d; background:#d8ff4f; padding:5px 10px">done</span>
+      <span data-el="sn-badge-neg" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#ff7a55; border:1px solid #ff7a55; padding:4px 10px">negative at J=0 — the honest limit</span>
+    </div>
+    <p data-el="sn-intro" style="margin:0 0 40px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">The loss, plainly: <strong data-el="sn-intro-strong" style="color:#f4f2ec; font-weight:600">leCore's ranker is lexical. A question sharing zero vocabulary with its answer defeats it, and buying more context does not help.</strong> 64 needle/question pairs per overlap level, with the zero enforced in code, not by eyeballing — stemmed content-token sets must not intersect, no two content tokens may share a 4-character prefix, no shared numbers. Needles were embedded in ~222k tokens of real fineweb prose (~1.9k chunks), 3 positions × 2 seeds, through the deployed 600-char chunker. At measured Jaccard 0.000, leCore BM25 goes R@8 = .005 → R@64 = .023 — <em data-el="sn-intro-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">flat</em>. Unlike §05 and §06, raising k recovers nothing, because there is no lexical anchor to rank on.</p>
+
+    <div data-el="sn-chartpanel" style="border:1px solid #1e222a; background:#0e1014; padding:32px 34px 30px">
+      <div data-el="sn-chartmeta" style="display:flex; align-items:baseline; justify-content:space-between; gap:24px; margin-bottom:24px; flex-wrap:wrap">
+        <div data-el="sn-charttitle" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#7d838c">recall@k at measured zero question–answer overlap · higher is better</div>
+        <div data-el="sn-legend" style="display:flex; gap:20px; align-items:center; flex-wrap:wrap">
+          <span data-el="sn-legend-le" style="display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8"><span data-el="sn-legend-le-swatch" style="display:block; width:16px; height:3px; background:#d8ff4f"></span>leCore BM25</span>
+          <span data-el="sn-legend-vsa" style="display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8"><span data-el="sn-legend-vsa-swatch" style="display:block; width:16px; height:3px; background:#ff7a55"></span>leCore VSA</span>
+          <span data-el="sn-legend-bge" style="display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8"><span data-el="sn-legend-bge-swatch" style="display:block; width:16px; height:3px; background:#6fa8ff"></span>bge-base</span>
+          <span data-el="sn-legend-j25" style="display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8"><span data-el="sn-legend-j25-swatch" style="display:block; width:16px; height:0; border-top:3px dashed #d8ff4f"></span>leCore at J=.257</span>
+        </div>
+      </div>
+      <svg data-el="sn-svg" viewBox="0 0 900 296" style="width:100%; height:auto; display:block; overflow:visible" role="img" aria-label="recall at k at zero lexical overlap: leCore BM25 stays flat near zero from k equals 8 to k equals 64; leCore VSA reaches only 0.10; bge-base climbs from 0.61 to 0.85; a dashed reference shows leCore at 25 percent overlap sitting at essentially 1.0">
+        <line data-el="sn-grid-1" x1="60" y1="30" x2="788" y2="30" stroke="#1e222a" stroke-width="1"></line>
+        <line data-el="sn-grid-2" x1="60" y1="140" x2="788" y2="140" stroke="#1e222a" stroke-width="1"></line>
+        <line data-el="sn-grid-3" x1="60" y1="250" x2="788" y2="250" stroke="#2a2f37" stroke-width="1"></line>
+        <text data-el="sn-ylab-1" x="48" y="34" text-anchor="end" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">1.0</text>
+        <text data-el="sn-ylab-2" x="48" y="144" text-anchor="end" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">.5</text>
+        <text data-el="sn-ylab-3" x="48" y="254" text-anchor="end" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">0</text>
+        <polyline data-el="sn-line-j25" points="60.0,39.3 302.7,32.9 545.3,31.2 788.0,30.0" fill="none" stroke="#d8ff4f" stroke-width="2" stroke-dasharray="6 5" opacity="0.75"></polyline>
+        <polyline data-el="sn-line-bge" points="60.0,114.8 302.7,94.7 545.3,77.5 788.0,63.8" fill="none" stroke="#6fa8ff" stroke-width="2.5"></polyline>
+        <polyline data-el="sn-line-vsa" points="60.0,248.3 302.7,244.9 545.3,238.5 788.0,228.8" fill="none" stroke="#ff7a55" stroke-width="2.5"></polyline>
+        <polyline data-el="sn-line-le" points="60.0,248.9 302.7,248.9 545.3,248.3 788.0,244.9" fill="none" stroke="#d8ff4f" stroke-width="2.5"></polyline>
+        <circle cx="788.0" cy="244.9" r="4" fill="#d8ff4f"></circle>
+        <circle cx="788.0" cy="228.8" r="4" fill="#ff7a55"></circle>
+        <circle cx="788.0" cy="63.8" r="4" fill="#6fa8ff"></circle>
+        <text data-el="sn-lab-flat" x="424" y="222" text-anchor="middle" fill="#8b9160" font-family="IBM Plex Mono, monospace" font-size="12">leCore BM25: .005 → .023 — flat, k recovers nothing</text>
+        <text data-el="sn-lab-end-j25" x="798" y="34" text-anchor="start" fill="#d8ff4f" font-family="IBM Plex Mono, monospace" font-size="12">leCore @ J=.257 — 1.00</text>
+        <text data-el="sn-lab-end-bge" x="798" y="68" text-anchor="start" fill="#6fa8ff" font-family="IBM Plex Mono, monospace" font-size="12">bge-base .85</text>
+        <text data-el="sn-lab-end-vsa" x="798" y="230" text-anchor="start" fill="#ff7a55" font-family="IBM Plex Mono, monospace" font-size="12">leCore VSA .10</text>
+        <text data-el="sn-lab-end-le" x="798" y="254" text-anchor="start" fill="#d8ff4f" font-family="IBM Plex Mono, monospace" font-size="12">leCore BM25 .02</text>
+        <text data-el="sn-xlab-1" x="60.0" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">8</text>
+        <text data-el="sn-xlab-2" x="302.7" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">16</text>
+        <text data-el="sn-xlab-3" x="545.3" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">32</text>
+        <text data-el="sn-xlab-4" x="788.0" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">64</text>
+        <text data-el="sn-xcaption" x="424" y="292" text-anchor="middle" fill="#565c65" font-family="IBM Plex Mono, monospace" font-size="11">k — passages retrieved · 384 trials at J=0 · fineweb ~222k tokens per seed</text>
+      </svg>
+      <p data-el="sn-chartfoot" style="margin:32px 0 0; padding-top:22px; border-top:1px solid #1e222a; font-size:15px; line-height:1.6; color:#9aa0a8; max-width:84ch; text-wrap:pretty">The measured boundary: <strong data-el="sn-chartfoot-strong" style="color:#f4f2ec; font-weight:600">the cliff is at exactly zero</strong>. One shared content word in four (the dashed line, measured J = .257) restores full recall at the deployed k — .96 at k=8, 1.00 at k=64 — <em data-el="sn-chartfoot-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#e8e6e1">ahead</em> of bge-base at every k. And even the semantic reference struggles at true zero: bge-base reaches only .85 at k=64, not 1.0.</p>
+    </div>
+
+    <div data-el="sn-tablewrap" style="overflow-x:auto; margin-top:28px">
+      <table data-el="sn-table" style="width:100%; border-collapse:collapse; font-family:'IBM Plex Mono',monospace; font-size:13px">
+        <thead data-el="sn-thead">
+          <tr data-el="sn-thead-tr">
+            <th data-el="sn-th-j" style="text-align:left; padding:10px 16px 10px 0; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">measured overlap</th>
+            <th data-el="sn-th-sys" style="text-align:left; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">system</th>
+            <th data-el="sn-th-r8" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">R@8</th>
+            <th data-el="sn-th-r16" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">R@16</th>
+            <th data-el="sn-th-r32" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">R@32</th>
+            <th data-el="sn-th-r64" style="text-align:right; padding:10px 0 10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">R@64</th>
+          </tr>
+        </thead>
+        <tbody data-el="sn-tbody">
+          <tr data-el="sn-tr-j0-le">
+            <td data-el="sn-td-j0" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#f4f2ec">J = 0.000</td>
+            <td data-el="sn-td-j0-le-sys" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0">leCore BM25</td>
+            <td data-el="sn-td-j0-le-r8" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">0.005</td>
+            <td data-el="sn-td-j0-le-r16" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">0.005</td>
+            <td data-el="sn-td-j0-le-r32" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">0.008</td>
+            <td data-el="sn-td-j0-le-r64" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">0.023 ← flat</td>
+          </tr>
+          <tr data-el="sn-tr-j0-vsa">
+            <td data-el="sn-td-j0b" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="sn-td-j0-vsa-sys" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0">leCore VSA</td>
+            <td data-el="sn-td-j0-vsa-r8" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.008</td>
+            <td data-el="sn-td-j0-vsa-r16" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.023</td>
+            <td data-el="sn-td-j0-vsa-r32" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.052</td>
+            <td data-el="sn-td-j0-vsa-r64" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.096 ← argsort luck</td>
+          </tr>
+          <tr data-el="sn-tr-j0-bge">
+            <td data-el="sn-td-j0c" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="sn-td-j0-bge-sys" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0">bge-base</td>
+            <td data-el="sn-td-j0-bge-r8" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.615</td>
+            <td data-el="sn-td-j0-bge-r16" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.706</td>
+            <td data-el="sn-td-j0-bge-r32" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.784</td>
+            <td data-el="sn-td-j0-bge-r64" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.846 ← the reference struggles too</td>
+          </tr>
+          <tr data-el="sn-tr-j25-le">
+            <td data-el="sn-td-j25" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#f4f2ec">J = 0.257 (~25%)</td>
+            <td data-el="sn-td-j25-le-sys" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0">leCore BM25</td>
+            <td data-el="sn-td-j25-le-r8" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">0.958</td>
+            <td data-el="sn-td-j25-le-r16" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">0.987</td>
+            <td data-el="sn-td-j25-le-r32" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">0.995</td>
+            <td data-el="sn-td-j25-le-r64" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">1.000 ← ahead of bge at every k</td>
+          </tr>
+          <tr data-el="sn-tr-j25-bge">
+            <td data-el="sn-td-j25b" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="sn-td-j25-bge-sys" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0">bge-base</td>
+            <td data-el="sn-td-j25-bge-r8" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.881</td>
+            <td data-el="sn-td-j25-bge-r16" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.913</td>
+            <td data-el="sn-td-j25-bge-r32" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.958</td>
+            <td data-el="sn-td-j25-bge-r64" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.968</td>
+          </tr>
+          <tr data-el="sn-tr-j50-le">
+            <td data-el="sn-td-j50" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#f4f2ec">J = 0.476 (~50%)</td>
+            <td data-el="sn-td-j50-le-sys" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0">leCore BM25</td>
+            <td data-el="sn-td-j50-le-r8" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.000</td>
+            <td data-el="sn-td-j50-le-r16" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.000</td>
+            <td data-el="sn-td-j50-le-r32" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.000</td>
+            <td data-el="sn-td-j50-le-r64" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.000</td>
+          </tr>
+          <tr data-el="sn-tr-j50-bge">
+            <td data-el="sn-td-j50b" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="sn-td-j50-bge-sys" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0">bge-base</td>
+            <td data-el="sn-td-j50-bge-r8" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.942</td>
+            <td data-el="sn-td-j50-bge-r16" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.958</td>
+            <td data-el="sn-td-j50-bge-r32" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.966</td>
+            <td data-el="sn-td-j50-bge-r64" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.976</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div data-el="sn-callouts" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-top:32px">
+      <div data-el="sn-callout-bound" style="border-top:2px solid #ff7a55; background:#12100f; padding:26px 30px">
+        <div data-el="sn-callout-bound-label" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">the k lever has a boundary</div>
+        <p data-el="sn-callout-bound-p" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This bounds §05 and §06's recall-recovers-with-k story: the lever works when <em data-el="sn-callout-bound-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">any</em> lexical anchor exists, and does not exist at zero. Also honest: leCore's VSA arm's .10 at k=64 is position-skewed — .16 / .10 / .03 at start / middle / end — which is <strong data-el="sn-callout-bound-strong" style="color:#f4f2ec; font-weight:600">argsort luck, not retrieval</strong>. The changelog named this exact case as the likeliest failure before the bench was run; it is published here either way.</p>
+      </div>
+      <div data-el="sn-callout-cliff" style="border-top:2px solid #d8ff4f; background:#0f110c; padding:26px 30px">
+        <div data-el="sn-callout-cliff-label" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#d8ff4f; margin-bottom:14px">one word in four is enough</div>
+        <p data-el="sn-callout-cliff-p" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">The failure needs <em data-el="sn-callout-cliff-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">exactly</em> zero. At measured J = .257 leCore BM25 is <strong data-el="sn-callout-cliff-strong" style="font-family:'IBM Plex Mono',monospace; color:#f4f2ec">.958 at k=8 → 1.000 at k=64</strong>, ahead of bge-base at every k, and at J = .476 everything saturates near 1.00. Real questions that share literally no content word with their answer are a corner of the space — but it is a corner we cannot serve, and now it is measured.</p>
+      </div>
+    </div>
+
+    <p data-el="sn-method" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method and the caveat to carry: pairs generated by Qwen2.5-7B-Instruct, then gate-enforced with rejects counted and published — at the zero level 65 rejected for stem overlap, 15 for shared prefixes, 8 for shared digits; 0 needles destroyed by chunking; 384 trials at J=0 and 378 at each other level. The no-shared-digit rule sometimes forces zero-overlap questions to <em data-el="sn-method-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#c6cad0">alter quantities</em> (a "50 new sensors" needle asked about as "30 extra devices"). That is fine for retrieval scoring — only chunk identity is scored — but the J=0 pairs are <strong data-el="sn-method-strong" style="color:#f4f2ec; font-weight:600">not quotable as QA pairs</strong>.</p>
+  </section>
+
   <section data-el="section-451" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-452" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px">
-      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">07</span>
+      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">08</span>
       <h2 data-el="h2-454" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Scorecard on the counterclaims</h2>
     </div>
     <p data-el="p-455" style="margin:0 0 40px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Three people told us we were wrong about something. Read each against the actual claim: <strong data-el="strong-456" style="color:#f4f2ec; font-weight:600">much cheaper, and usable where the alternative cannot run at all</strong>. A confirmed counterclaim is only a defeat if it contradicts something we asserted — several of these are true <em data-el="em-457" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">and</em> were priced in from the start.</p>
@@ -793,14 +927,14 @@
           <p data-el="p-522" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">24/24 answered at 1M–5M where the control returns UNRUNNABLE at every tier.</p>
         </div>
       </div>
-      <p data-el="p-523" style="margin:28px 0 0; padding-top:22px; border-top:1px solid #1e2216; font-size:16px; line-height:1.7; color:#9aa0a8; max-width:88ch; text-wrap:pretty">The adversarial bench is the one that genuinely landed, and only at the shipped <code data-el="code-524" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k=8</code>: a config bug, not an architecture defeat. The real-corpora shotgun (§06) then confirmed the recovery lever on BEIR data at k ≤ 64 — with the caveat that corpus-size scaling beyond ~8.7k docs is still unmeasured.</p>
+      <p data-el="p-523" style="margin:28px 0 0; padding-top:22px; border-top:1px solid #1e2216; font-size:16px; line-height:1.7; color:#9aa0a8; max-width:88ch; text-wrap:pretty">The adversarial bench is the one that genuinely landed, and only at the shipped <code data-el="code-524" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k=8</code>: a config bug, not an architecture defeat. The real-corpora shotgun (§06) then confirmed the recovery lever on BEIR data at k ≤ 64 — with the caveat that corpus-size scaling beyond ~8.7k docs is still unmeasured. The semantic NIAH (§07) then drew the lever's hard boundary: it requires at least one shared content word, and at measured zero overlap raising k recovers nothing — while one word in four restores full recall at the deployed k, ahead of bge-base. That boundary was named in the changelog as the likeliest failure before it was run, and it is published either way.</p>
     </div>
   </section>
 
   
   <section data-el="section-525" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-526" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:40px">
-      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">08</span>
+      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">09</span>
       <h2 data-el="h2-528" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Not built yet</h2>
     </div>
     <div data-el="div-529" style="display:flex; flex-direction:column; gap:1px; background:#1e222a; border:1px solid #1e222a">
@@ -813,8 +947,8 @@
         <p data-el="p-536" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">§06 prices a single query: matching bge's hit@10 costs ~9.7k–17.9k retrieved tokens against corpora of ~0.8M–1.9M tokens — far cheaper than sending the corpus. What is <strong data-el="strong-538" style="color:#f4f2ec; font-weight:600">unmeasured is amortisation</strong>: leCore pays 3.2–6.4× tokens on <em data-el="em-538b" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">every</em> query, the embedder pays its index once. At what query volume does bge become the cheaper system end to end?</p>
       </div>
       <div data-el="div-539" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
-        <div data-el="div-540" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#9aa0a8; line-height:1.5">Long-context NIAH on the 303M pair</div>
-        <p data-el="p-541" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">Tests the operator's length robustness now that both arms have RoPE — the confound that made the previous result unusable.</p>
+        <div data-el="div-540" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#9aa0a8; line-height:1.5">Loss-matched LM NIAH rerun</div>
+        <p data-el="p-541" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">The LM NIAH has now run (§04's follow-up panel) and HRR never localized at any length — but the pair is not loss-matched, so operator vs plain LM quality is confounded. A matched-loss rerun is in flight.</p>
       </div>
       <div data-el="div-542" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
         <div data-el="div-543" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#9aa0a8; line-height:1.5">Latency reconciliation</div>
