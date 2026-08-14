@@ -49,6 +49,9 @@ primary_region = "iad"
 # timeout and the shim failed open, sending the whole 967,288-token body to the
 # model. That reads as "leCore's ceiling" and is really "we bought a throttled
 # vCPU". Dedicated cores fix the single-request latency that shared CPU cannot.
+# 8x/16GB is what is LIVE (scaled up 2026-08-14; verified via `flyctl scale
+# show` before deploy). The toml must match or the next deploy silently
+# downgrades the machine back to 2x/4GB.
 [[vm]]
-  size = "performance-2x"
-  memory = "4gb"
+  size = "performance-8x"
+  memory = "16gb"

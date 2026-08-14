@@ -17,6 +17,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rank import (  # noqa: E402
     build_bm25,
+    build_vec_index,
     estimate_tokens,
     rank_bm25,
     rank_bm25_prebuilt,
@@ -49,7 +50,10 @@ def _env(name: str, default: str) -> str:
 
 
 class _CtxEntry:
-    __slots__ = ("version", "items", "texts", "bm25", "bm25_items", "nbytes")
+    __slots__ = (
+        "version", "items", "texts", "bm25", "bm25_items", "nbytes",
+        "vec_index", "vec_built", "vec_lock",
+    )
 
 
 class ContextCache:
@@ -153,13 +157,43 @@ class ContextCache:
         e.texts = texts
         e.bm25 = bm
         e.bm25_items = keep
+        # VSA path: the leCore Index is built LAZILY on first vec-path query
+        # (BM25-served traffic never pays a forest build — above 4,096 items
+        # that build is seconds), single-flight on e.vec_lock, and dies with
+        # the entry, so bind/unbind invalidation is the same state-version
+        # check the corpus already gets.
+        e.vec_index = None
+        e.vec_built = False
+        e.vec_lock = threading.Lock()
         nb = 0
         if texts is not None:
             for s in texts.values():
                 nb += 4 * len(s) + 96  # str object + BM25 postings, rough
         nb += len(items) * (4 * 1024 + 512)  # vec row + item dict overhead
+        # Reserve for the lazily-built Index up front: _unit_rows casts to
+        # f64, so N×1024d is ~8KB/item. Counting it at build keeps LRU honest
+        # even before the first vec query materializes it.
+        nb += sum(1 for it in items if it.get("vec") is not None) * 8 * 1024
         e.nbytes = nb
         return e
+
+    def vec_index(self, e: _CtxEntry):
+        """(index, by_label) for a cached entry, built at most once per entry.
+
+        MEASURED 2026-08-14 (vsa_profile_bench): rank_stored's per-call
+        Index(M, labels) was a per-query HoloForest build above 4,096 items —
+        19.6s of a 20.5s query at 100k×1024d vs 2–16ms for a prebuilt
+        Index.nearest. Single-flight on the entry's own lock, OUTSIDE the
+        store RLock and outside self._lock, so a seconds-long forest build
+        never blocks unrelated contexts or store writes. None when the
+        context has no usable vecs (rank_stored then fails closed, same as
+        uncached)."""
+        if not e.vec_built:
+            with e.vec_lock:
+                if not e.vec_built:
+                    e.vec_index = build_vec_index(e.items)
+                    e.vec_built = True
+        return e.vec_index
 
 
 class App:
@@ -269,11 +303,14 @@ def handle_unbind(body: dict) -> Tuple[int, dict]:
     return 200, out
 
 
-def _rank(query: str, items: list, top_k: int):
+def _rank(query: str, items: list, top_k: int, prebuilt=None):
     """Bind-time vectors first. Legacy full-scan only for tiny unindexed
     contexts — on a 99M-word bind the scan misses ATTACH_TIMEOUT and the
-    gateway fail-closes 503 hrr_unavailable."""
-    ranked = rank_stored(query, items, top_k=top_k)
+    gateway fail-closes 503 hrr_unavailable.
+
+    `prebuilt` = ContextCache.vec_index(entry): skips the per-query
+    Index(M, labels) construction (a forest build above 4,096 items)."""
+    ranked = rank_stored(query, items, top_k=top_k, prebuilt=prebuilt)
     if ranked is not None:
         return ranked
     nchars = sum(len(it.get("text") or "") for it in items)
@@ -335,7 +372,10 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
         except Exception:
             ranked = []          # fail back to the vec path, never 500
     if not ranked:
-        ranked = _rank(query, items, top_k=max(24, top_k * 8))
+        # Lazily materialize the cached Index only when the vec path actually
+        # runs — BM25-served requests above never pay the forest build.
+        vec_idx = APP.cache.vec_index(cached) if cached is not None else None
+        ranked = _rank(query, items, top_k=max(24, top_k * 8), prebuilt=vec_idx)
     # SEMANTIC_STAGE (env-gated, default off — zero behavior change when off):
     # quantized-bge second stage. rerank = re-order BM25's top-k; union = a
     # parallel semantic lane whose candidates UNION with BM25's before the
@@ -526,7 +566,8 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
         }
 
     query = _query_from_messages(messages)
-    ranked = _rank(query, items, top_k=min(16, 128))
+    vec_idx = APP.cache.vec_index(cached) if cached is not None else None
+    ranked = _rank(query, items, top_k=min(16, 128), prebuilt=vec_idx)
     ranked_ids = [it.get("id") for it, _ in ranked if it.get("id")]
     if cached is not None and cached.texts is not None:
         texts = {str(i): cached.texts.get(str(i)) or "" for i in ranked_ids}

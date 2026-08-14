@@ -284,12 +284,21 @@ def rank_bm25_prebuilt(query: str, bm, keep: list, top_k: int = 8):
     return out
 
 
-def rank_stored(query: str, items: list, top_k: int = 8):
-    """Query via Index.nearest.
+def build_vec_index(items: list):
+    """Prebuild the leCore Index over bind-time item vecs.
 
-    Prefer bind-time item vecs (no text). Loading every zlib blob to cut
-    512-char leaves is what 502'd recall at ~40M words. Leaf scan is only
-    for tiny unindexed contexts that still have text in memory.
+    EXACTLY the filter + Index(M, labels) construction rank_stored performed
+    per call — moved here so the server's corpus cache can hold the result per
+    (tenant, context, store-version), the same split build_bm25 is to
+    rank_bm25. MEASURED 2026-08-14 (vsa_profile_bench): above the 4,096-item
+    forest_threshold that per-call construction is a per-query HoloForest
+    build — 19.6s of a 20.5s query at 100k×1024d — while a prebuilt
+    Index.nearest costs 2–16ms. nearest() at k>1 is a read-only exact scan
+    (no lazy state unless abstain is passed, which we never do), so one
+    instance is thread-safe to share.
+
+    Returns (index, by_label) or None when no item carries a usable vec —
+    callers keep rank_stored's fail-closed contract on None.
     """
     indexed = []
     for i, it in enumerate(items):
@@ -303,17 +312,40 @@ def rank_stored(query: str, items: list, top_k: int = 8):
             continue
         indexed.append((it, arr, it.get("id") or str(i)))
     if not indexed:
-        # No bind-time vecs → fail closed. The leaf-text scan 502'd RunPod
-        # at ~40M words. Do not rebuild a cosine ranker from bodies.
-        return []
+        return None
+    if Index is None:
+        raise RuntimeError("leCore Index missing — refuse homemade rank")
+    M = np.vstack([a for _, a, _ in indexed]).astype(np.float32)
+    labels = [lab for _, _, lab in indexed]
+    by_lab = {lab: it for it, _, lab in indexed}
+    return Index(M, labels=labels), by_lab
+
+
+def rank_stored(query: str, items: list, top_k: int = 8, prebuilt=None):
+    """Query via Index.nearest.
+
+    Prefer bind-time item vecs (no text). Loading every zlib blob to cut
+    512-char leaves is what 502'd recall at ~40M words. Leaf scan is only
+    for tiny unindexed contexts that still have text in memory.
+
+    `prebuilt` is a (index, by_label) pair from build_vec_index over these
+    same items — the cache-facing split, like rank_bm25_prebuilt. Same ids
+    AND scores as the build-per-call path by construction.
+    """
     q = np.asarray(_record(query), dtype=np.float32)
     if float(np.linalg.norm(q)) == 0.0:
         return []
-    vecs = [a for _, a, _ in indexed]
-    labels = [lab for _, _, lab in indexed]
-    by_lab = {lab: it for it, _, lab in indexed}
+    if prebuilt is not None:
+        index, by_lab = prebuilt
+    else:
+        built = build_vec_index(items)
+        if built is None:
+            # No bind-time vecs → fail closed. The leaf-text scan 502'd RunPod
+            # at ~40M words. Do not rebuild a cosine ranker from bodies.
+            return []
+        index, by_lab = built
     # Over-ask so HTML export shells can be dropped without a text scan.
-    hits = _index_hits(q, vecs, labels, top_k=max(16, top_k * 8))
+    hits = index.nearest(q, k=max(1, max(16, top_k * 8)))
     out = []
     seen = set()
     for lab, score in hits:
