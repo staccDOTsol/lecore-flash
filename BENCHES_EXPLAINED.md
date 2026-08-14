@@ -29,6 +29,9 @@ scoring an HTTP 200-with-error-body as MISS, which would have manufactured a win
            lecore  HIT 27 | UNRUNNABLE 0 |    68,057 prompt tokens
 1M/2M/5M : control 0/6 HIT, 6/6 UNRUNNABLE at every tier
            lecore  6/6 HIT at every tier
+900k–5M  : control HIT 5  | UNRUNNABLE 19 | 4,836,442 prompt tokens
+           lecore  HIT 24 | UNRUNNABLE  0 |    80,300 prompt tokens
+           (900k is the last tier the control can still run: 5/6 HIT there)
 ```
 Tokens the model reads stay flat: 60k corpus → ~1,458. 5M corpus → 3,401.
 
@@ -239,9 +242,11 @@ query, not of corpus size — but whether confusability grows with corpus size i
 **not measured here**, and it is the thing that would break this. That is the
 next bench, not a reranker.
 
-**What still changes.** Production defaults to `top_k=8` and hard-caps at 32.
-Both are too low: the cap alone forecloses the 100-decoy case. Raise the default
-and lift the cap.
+**What changed.** Production defaulted to `top_k=8` and hard-capped at 32 —
+both too low; the cap alone foreclosed the 100-decoy case. Fixed and deployed
+2026-08-14 (`hrr-context/service/server.py`: default 16, cap 128; verified live
+with a 48-doc recall at `top_k=64`). Still open: the zoo backend passes its own
+`LECORE_TOP_K=8`, so callers through that path do not get the headroom yet.
 
 ---
 
@@ -252,7 +257,7 @@ Script written, not run. Tests length robustness of the *operator* now that both
 arms have RoPE — the confound the POSTMORTEM flagged.
 
 ### 12. Latency reconciliation with Cotten
-He measures 518 ms, we measure 0.2–4.5 ms. A 100× gap is too large to leave as
+He measures 518 ms, we measure 0.2–4.9 ms. A 100× gap is too large to leave as
 "we disagree." Our hypothesis: he timed the deployed sidecar (HTTP hop + the
 dense VSA encoder now shown to be dead weight), not leCore's BM25. Unverified.
 
