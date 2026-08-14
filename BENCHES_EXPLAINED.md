@@ -386,12 +386,96 @@ with attention. A matched-loss rerun is in flight; §5's caveats apply in full.
 
 ---
 
-## NOT BUILT
+## 14. VSA/_Index profile — Cotten's request · **DONE (the VSA's first outright win, losses republished)**
 
-### 14. Latency reconciliation with Cotten
-He measures 518 ms, we measure 0.2–4.9 ms. A 100× gap is too large to leave as
-"we disagree." Our hypothesis: he timed the deployed sidecar (HTTP hop + the
-dense VSA encoder now shown to be dead weight), not leCore's BM25. Unverified.
+This bench exists because a critic asked. @CottenIO, publicly: *"rewrite the
+benchmark so it never skips to BM25; always profile the VSA over 1024d and pay
+attention to _Index — btw the _Index wrapper isn't optimized."* So the pure VSA
+path is now a first-class, never-skipped row, and every number ships regardless
+of direction. It also closes the old §14 (latency reconciliation), which was
+NOT BUILT until this run.
+
+**ELI5.** A person on the internet said "you keep benchmarking your backup
+robot — test the weird one, and by the way its front door is slow." He was
+right about the door: the math inside takes a blink, but the door rebuilds
+itself every single time someone knocks. And behind the door, the weird robot
+turned out to be the only one that doesn't grab look-alike fakes.
+
+**ELI18.** Three findings. (1) **Latency decomposition** at 100k docs × 1024d
+on CPU: the raw f32 matmul floor is ~4.8 ms; a *prebuilt* `Index.nearest`
+answers warm in 2–16 ms depending on k; the **deployed sidecar wrapper takes
+20.5 s** because it rebuilds the HoloForest on every query — the one-time
+forest build is 19.6–20.4 s, i.e. essentially all of it, ~4,200× the floor.
+Cotten's independently measured 518 ms sits 40× *below* our deployed number:
+his complaint was charitable. The fix is a cache (build the forest once at
+bind); it is shipping now — the 20.5 s stands as the deployed number until the
+cached path is re-measured. (2) **The VSA wins the adversarial bench** — the
+same decoy corpus that broke BM25 in §10. (3) **The VSA's losses reproduce
+unfiltered** — SciFact 0.4160, semantic J=0 R@64 = 0.0964, identical to the
+recorded numbers.
+
+**ELI-Vitalik.** The decomposition separates algorithm from deployment: the
+operator (bundled-atom cosine over a forest of leaves) costs milliseconds; the
+19.6 s is amortizable state being recomputed per query — an engineering defect,
+not an algorithmic one, and now the third such config-class bug these benches
+have found (top_k=8, cap 32, per-query rebuild). The adversarial result is the
+interesting one: idf-weighted *dense* superposition degrades gracefully under
+term-collision where BM25's scoring is exactly inverted by it — P@1 0.81 vs
+0.19 at two scattered decoys, and at 25 scattered decoys the VSA still gets
+the needle into a k=8 context 69% of the time vs BM25's 22%. Clustered decoys
+cost it nothing (P@1 = 1.00 throughout). This is not "VSA is good now" — its
+ranking generality (SciFact) and zero-overlap semantics (J=0) are still losses,
+republished below.
+
+**Numbers — latency, 100k docs × 1024d, Apple M5 Pro CPU.**
+```
+raw f32 matmul+argmax (math floor)      4.8 ms   p50 (3.7 ms single-thread arm)
+Index.nearest, prebuilt forest, warm    2.3 ms   k=1  ·  15.7 ms  k=64
+forest build (one-time)                19.6–20.4 s
+@CottenIO independent measurement     518   ms
+deployed wrapper (rank_stored top-8)  20,536 ms  = per-query rebuild, ~4,200× floor
+encoder (item_vector, 600-char chunk)   0.72–0.87 ms/chunk  (~1,150–1,380 chunks/s)
+```
+At 1k docs the auto index is exact and the wrapper is 2–4 ms; at 12k the forest
+kicks in and the wrapper is already 1.7–2.3 s. The rebuild dominates everywhere
+the forest exists.
+
+**Numbers — adversarial, same protocol as §10** (800 lines, 32 seeds/cell,
+k=8, scattered = the hard case).
+```
+decoys   arrangement   VSA P@1   BM25 P@1   VSA R@8   BM25 R@8   VSA margin   BM25 margin
+   0     —               1.00       1.00      1.00       1.00        n/a          n/a
+   2     scattered       0.81       0.19      1.00       1.00      +0.059       -0.014
+  10     scattered       0.09       0.09      1.00       0.91      -0.273       -0.348
+  25     scattered       0.03       0.03      0.69       0.22      -0.460       -0.444
+   2     clustered       1.00       1.00      1.00       1.00      +0.448       +0.301
+  10     clustered       1.00       0.72      1.00       1.00      +0.048       +0.008
+  25     clustered       1.00       0.25      1.00       1.00      +0.036       -0.008
+```
+The honest read: at 10+ scattered decoys the VSA's P@1 collapses too — the win
+there is recall (0.69 vs 0.22 at 25) and rank (mean 7.4 vs 12.0), not
+precision. At two scattered decoys the VSA's margin is *positive* (+0.059):
+the needle genuinely outscores the best decoy, where BM25's is negative.
+
+**Numbers — the losses, republished.** SciFact VSA-only nDCG@10 **0.4160**
+(recorded baselines in the same file: leCore BM25 0.6705, bge-base 0.7404).
+Semantic NIAH J=0: R@8 0.0078 → R@64 **0.0964**, reproduced to the fourth
+decimal against §12's recorded run, position skew and all.
+
+**The three-lane picture this leaves.** Each lane cited to the bench where it
+wins: **BM25 = anchored recall** — any shared content word and it beats bge at
+deployed k (§12, J=.257: 0.958@8), on the cost axis (§4). **VSA = decoy
+resistance** — holds the needle under term-collision that inverts BM25 (this
+section). **A quantized-bge semantic stage = zero overlap** — bge-base is the
+only system not flat at J=0 (0.615@8 → 0.846@64, §12). That third lane is
+*staged, not shipped*: as an integrated stage it is unmeasured, and this
+document does not claim otherwise.
+
+**Method.** Local Apple M5 Pro (18 cores, 24 GB), Python 3.14.6 / numpy 2.5.0,
+$0 spent, wall clock 137 s. Load average was 5–6 throughout and is recorded
+per-section in results.json — a timing-contamination flag published rather than
+hidden. Two thread arms (pinned single-thread and free); both reported.
+Source: `results/vsa_profile/results.json` + `bench.log`.
 
 ---
 
@@ -411,7 +495,8 @@ something we asserted.
 | Cotten: leCore recall below FAISS | **CONFIRMED** — dense arm 0.416 | **No** — and we deleted that arm |
 | Cotten: test adversarially | **CONFIRMED at k=8** — P@1 1.00 → 0.19 at two decoys | **Yes, briefly** — fixed by raising k; R@24 = 1.00 at 25 decoys; holds on real BEIR corpora at crossover k ≤ 64 (§11) |
 | Moose: you're ignoring leCore | **CONFIRMED twice** — chunker and encoder hand-rolled | **Process, not product** — both now use leCore |
-| Cotten: 518 ms per query | **NOT REPRODUCED** — 100× gap | Unresolved |
+| Cotten: 518 ms per query | **EXPLAINED (§14)** — prebuilt Index 2–16 ms; deployed wrapper 20.5 s (per-query forest rebuild). His number was charitable | **Deployment, not algorithm** — fix (cache the forest) shipping; 20.5 s stands until re-measured |
+| Cotten: never skip the VSA; profile _Index; the wrapper isn't optimized | **CONFIRMED on the wrapper (§14)** — ~4,200× the math floor | **No** — and the same profile found the VSA's first outright win: decoy resistance |
 | implied: embeddings win everywhere | **REFUTED on cost** — 13.32s vs 182.90s TTFA | **This is the pitch** |
 
 **The two claims that survive intact are the only two we made:**
@@ -430,4 +515,7 @@ unmeasured. The semantic NIAH (§12) then drew the lever's hard boundary: it
 requires at least one shared content word, and at measured zero overlap raising
 k recovers nothing — while one word in four restores full recall at deployed k,
 ahead of bge-base. That boundary was named in the changelog as the likeliest
-failure before it was run, and it is published here either way.
+failure before it was run, and it is published here either way. And the VSA
+profile (§14) — run because a critic asked for it — both vindicated the critic
+on latency (the deployed wrapper is 4,200× the math floor) and handed the VSA
+its first outright win, on the exact adversarial bench that broke BM25.

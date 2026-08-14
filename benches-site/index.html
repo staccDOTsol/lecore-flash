@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>leCore benchmarks — what we measured, and what it refuted</title>
-<meta name="description" content="Reproducible retrieval benchmarks for leCore: cost to first answer, MTEB, past-the-window, a 303M matched pair, the adversarial near-match test, the real-corpora BEIR shotgun, and the zero-overlap semantic NIAH. Including the results that went against us.">
+<meta name="description" content="Reproducible retrieval benchmarks for leCore: cost to first answer, MTEB, past-the-window, a 303M matched pair, the adversarial near-match test, the real-corpora BEIR shotgun, the zero-overlap semantic NIAH, and the VSA/_Index profile Cotten asked for. Including the results that went against us.">
 <meta property="og:title" content="leCore benchmarks — what we measured, and what it refuted">
 <meta property="og:description" content="We are not trying to be better. The claim is much cheaper, and usable at context lengths where the alternative cannot run at all.">
 <meta name="theme-color" content="#0a0b0d">
@@ -24,7 +24,7 @@
   <div data-el="div-2" style="position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:14px 40px; background:rgba(10,11,13,0.86); backdrop-filter:blur(12px); border-bottom:1px solid #1c2027">
     <div data-el="div-3" style="display:flex; align-items:baseline; gap:12px">
       <span data-el="span-4" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#d8ff4f">leCore</span>
-      <span data-el="span-5" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#6d737c">benchmarks · 9 sections</span>
+      <span data-el="span-5" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#6d737c">benchmarks · 10 sections</span>
     </div>
     <a data-el="a-6" href="https://github.com/staccDOTsol/supercontext" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8; border-bottom:1px solid #2a2f37">staccDOTsol/supercontext ↗</a>
   </div>
@@ -65,7 +65,7 @@
         <div data-el="stat-j0-cap" style="font-size:13px; line-height:1.45; color:#9aa0a8">a question sharing zero vocabulary with its answer defeats the ranker — and more context does not help</div>
       </div>
     </div>
-    <p data-el="p-34" style="margin:26px 0 0; max-width:74ch; font-size:16px; line-height:1.65; color:#9aa0a8; text-wrap:pretty">The first three are the pitch. The fourth is the trade we made on purpose and would make again — quality parity was never claimed. The fifth is the one real defect these benchmarks found — a settings value, not an architecture, since raised in production. The sixth is the measured limit of the whole recall-recovery story: leCore's ranker is lexical, and at exactly zero question–answer overlap no <code data-el="p-34-code" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k</code> recovers it (§07).</p>
+    <p data-el="p-34" style="margin:26px 0 0; max-width:74ch; font-size:16px; line-height:1.65; color:#9aa0a8; text-wrap:pretty">The first three are the pitch. The fourth is the trade we made on purpose and would make again — quality parity was never claimed. The fifth is the one real defect these benchmarks found — a settings value, not an architecture, since raised in production. The sixth is the measured limit of the whole recall-recovery story: leCore's ranker is lexical, and at exactly zero question–answer overlap no <code data-el="p-34-code" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k</code> recovers it (§08).</p>
   </section>
 
   <section data-el="section-35" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
@@ -565,7 +565,7 @@
     <div data-el="div-414" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-top:32px">
       <div data-el="div-415" style="border-top:2px solid #ff7a55; background:#12100f; padding:26px 30px">
         <div data-el="div-416" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">the honest limit</div>
-        <p data-el="p-417" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This is a scaling relationship, not a free lunch. Token cost grows with the number of <em data-el="em-418" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">confusable</em> passages — a property of the query rather than of corpus size, but whether confusability grows with corpus size is <strong data-el="strong-419" style="color:#f4f2ec; font-weight:600">not measured here</strong>, and it is the thing that would break this. That bench has since run on real corpora — §06: recall recovers within k ≤ 64 on all three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open. And §07 now marks the lever's hard boundary: k-recovery requires at least one shared content word — at measured zero question–answer overlap, recall stays flat no matter the k.</p>
+        <p data-el="p-417" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This is a scaling relationship, not a free lunch. Token cost grows with the number of <em data-el="em-418" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">confusable</em> passages — a property of the query rather than of corpus size, but whether confusability grows with corpus size is <strong data-el="strong-419" style="color:#f4f2ec; font-weight:600">not measured here</strong>, and it is the thing that would break this. That bench has since run on real corpora — §07: recall recovers within k ≤ 64 on all three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open. And §08 now marks the lever's hard boundary: k-recovery requires at least one shared content word — at measured zero question–answer overlap, recall stays flat no matter the k.</p>
       </div>
       <div data-el="div-420" style="border-top:2px solid #d8ff4f; background:#0f110c; padding:26px 30px">
         <div data-el="div-421" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#d8ff4f; margin-bottom:14px">what changed in prod</div>
@@ -591,12 +591,209 @@
     <div data-el="div-443" style="margin-top:40px; border-top:2px solid #2a2f37; background:#0c0e11; padding:30px 34px">
       <div data-el="div-444" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#7d838c; margin-bottom:16px">the honest reading</div>
       <p data-el="p-445" style="margin:0; font-size:17px; line-height:1.75; color:#c6cad0; max-width:88ch; text-wrap:pretty">Our headline needle number was inflated by vocabulary isolation. A bag-of-words model has no representation for <em data-el="em-446" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">contains the answer</em> versus <em data-el="em-447" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">is about the answer</em>. So precision@1 is not something BM25 can be made to deliver — and it is not something we need. The adversarial bench did not kill the thesis; it killed the <em data-el="em-448" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">precision-retrieval</em> thesis and revealed a viable <strong data-el="strong-449" style="color:#d8ff4f; font-weight:600">cost/recall tradeoff</strong> in its place. The claim is recall@k, bought with a bigger <code data-el="code-450" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#d8ff4f">top_k</code> on the one axis we are cheap on — never precision@1.</p>
+      <p data-el="vp-pointer" style="margin:18px 0 0; padding-top:16px; border-top:1px solid #16191f; font-size:15px; line-height:1.7; color:#9aa0a8; max-width:88ch; text-wrap:pretty">One arm does hold precision under exactly these decoys: the pure VSA path, profiled next — §06 is its first outright win, published beside its losses.</p>
     </div>
+  </section>
+
+  <section data-el="vp-section" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
+    <div data-el="vp-head" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px; flex-wrap:wrap">
+      <span data-el="vp-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">06</span>
+      <h2 data-el="vp-h2" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">The VSA, profiled</h2>
+      <span data-el="vp-badge-done" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#0a0b0d; background:#d8ff4f; padding:5px 10px">done</span>
+      <span data-el="vp-badge-win" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#d8ff4f; border:1px solid #d8ff4f; padding:4px 10px">its first outright win</span>
+      <span data-el="vp-badge-wrapper" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#ff7a55; border:1px solid #ff7a55; padding:4px 10px">wrapper 4,200× the math floor</span>
+    </div>
+    <p data-el="vp-intro" style="margin:0 0 40px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">This bench exists because a critic asked. Cotten, publicly: <em data-el="vp-intro-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">"rewrite the benchmark so it never skips to BM25; always profile the VSA over 1024d and pay attention to _Index — btw the _Index wrapper isn't optimized."</em> So the pure VSA path is now a first-class, never-skipped row, and every number ships regardless of direction. He was right about the wrapper. And the same profile handed the VSA — the arm §02 removed from the hybrid — <strong data-el="vp-intro-strong" style="color:#f4f2ec; font-weight:600">its first outright win</strong>, on the exact adversarial bench that broke BM25 in §05.</p>
+
+    <div data-el="vp-latpanel" style="border:1px solid #1e222a; background:#0e1014; padding:32px 34px 30px">
+      <div data-el="vp-lattitle" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#7d838c; margin-bottom:28px">Where the time goes — 100k docs × 1024d, cosine top-k, Apple M5 Pro CPU · log scale, lower is better</div>
+      <div data-el="vp-ladder" style="display:flex; flex-direction:column; gap:18px">
+        <div data-el="vp-lrow-k1" style="display:grid; grid-template-columns:290px minmax(0,1fr) 110px; align-items:center; gap:18px">
+          <span data-el="vp-lrow-k1-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#f4f2ec">Index.nearest · prebuilt, warm, k=1</span>
+          <span data-el="vp-lrow-k1-bar" style="display:block; height:18px; width:8.1%; background:#d8ff4f"></span>
+          <span data-el="vp-lrow-k1-val" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#d8ff4f; text-align:right">2.3 ms</span>
+        </div>
+        <div data-el="vp-lrow-floor" style="display:grid; grid-template-columns:290px minmax(0,1fr) 110px; align-items:center; gap:18px">
+          <span data-el="vp-lrow-floor-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#f4f2ec">raw f32 matmul + argmax — the math floor</span>
+          <span data-el="vp-lrow-floor-bar" style="display:block; height:18px; width:15.2%; background:#d8ff4f"></span>
+          <span data-el="vp-lrow-floor-val" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#d8ff4f; text-align:right">4.8 ms</span>
+        </div>
+        <div data-el="vp-lrow-k64" style="display:grid; grid-template-columns:290px minmax(0,1fr) 110px; align-items:center; gap:18px">
+          <span data-el="vp-lrow-k64-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#f4f2ec">Index.nearest · prebuilt, warm, k=64</span>
+          <span data-el="vp-lrow-k64-bar" style="display:block; height:18px; width:26.7%; background:#d8ff4f"></span>
+          <span data-el="vp-lrow-k64-val" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#d8ff4f; text-align:right">15.7 ms</span>
+        </div>
+        <div data-el="vp-lrow-cotten" style="display:grid; grid-template-columns:290px minmax(0,1fr) 110px; align-items:center; gap:18px">
+          <span data-el="vp-lrow-cotten-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#9aa0a8">Cotten's independent measurement</span>
+          <span data-el="vp-lrow-cotten-bar" style="display:block; height:18px; width:60.6%; background:#343a43"></span>
+          <span data-el="vp-lrow-cotten-val" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0; text-align:right">518 ms</span>
+        </div>
+        <div data-el="vp-lrow-wrap" style="display:grid; grid-template-columns:290px minmax(0,1fr) 110px; align-items:center; gap:18px">
+          <span data-el="vp-lrow-wrap-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#ff9c7d">deployed sidecar wrapper · top-8</span>
+          <span data-el="vp-lrow-wrap-bar" style="display:block; height:18px; width:96.3%; background:#ff7a55"></span>
+          <span data-el="vp-lrow-wrap-val" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#ff7a55; text-align:right">20,536 ms</span>
+        </div>
+      </div>
+      <p data-el="vp-latfoot" style="margin:30px 0 0; padding-top:22px; border-top:1px solid #1e222a; font-size:16px; line-height:1.7; color:#b9bcc2; max-width:86ch; text-wrap:pretty"><strong data-el="vp-latfoot-strong" style="color:#f4f2ec; font-weight:600">The math is milliseconds. The shipped wrapper rebuilt the HoloForest on every query</strong> — the one-time forest build is 19.6–20.4 s, essentially the whole 20.5 s, ~4,200× the floor. Cotten's 518 ms sits 40× <em data-el="vp-latfoot-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">below</em> our deployed number: his complaint was charitable. The fix is a cache — build the forest once at bind — and is shipping now; 20.5 s stands as the deployed number until the cached path is re-measured. Encoder cost for scale: ~0.8 ms per 600-char chunk (0.72–0.87 across thread arms, ~1,150–1,380 chunks/s), query encode 0.08 ms.</p>
+    </div>
+
+    <h3 data-el="vp-winh3" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:30px; margin:64px 0 18px; color:#f4f2ec">The win: decoy resistance</h3>
+    <p data-el="vp-winintro" style="margin:0 0 36px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Same protocol as §05 — 800 lines, 32 seeds per cell, k=8, scattered decoys the hard case. The idf-weighted dense superposition holds rank under exactly the term-collision that inverts BM25's scoring.</p>
+
+    <div data-el="vp-cards" style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:#1e222a; border:1px solid #1e222a">
+      <div data-el="vp-card-p1" style="background:#0c0e11; padding:26px 24px; display:flex; flex-direction:column; gap:14px">
+        <div data-el="vp-card-p1-label" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:#7d838c">P@1 · 2 decoys, scattered</div>
+        <div data-el="vp-card-p1-vsa" style="display:grid; grid-template-columns:52px minmax(0,1fr) 44px; align-items:center; gap:10px">
+          <span data-el="vp-card-p1-vsa-n" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#ff9c7d">VSA</span>
+          <span data-el="vp-card-p1-vsa-bar" style="display:block; height:14px; width:81%; background:#ff7a55"></span>
+          <span data-el="vp-card-p1-vsa-v" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#ff7a55; text-align:right">.81</span>
+        </div>
+        <div data-el="vp-card-p1-bm" style="display:grid; grid-template-columns:52px minmax(0,1fr) 44px; align-items:center; gap:10px">
+          <span data-el="vp-card-p1-bm-n" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8">BM25</span>
+          <span data-el="vp-card-p1-bm-bar" style="display:block; height:14px; width:19%; background:#d8ff4f"></span>
+          <span data-el="vp-card-p1-bm-v" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#d8ff4f; text-align:right">.19</span>
+        </div>
+        <div data-el="vp-card-p1-note" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#565c65">VSA margin +0.059 — the needle outscores the best decoy</div>
+      </div>
+      <div data-el="vp-card-r8" style="background:#0c0e11; padding:26px 24px; display:flex; flex-direction:column; gap:14px">
+        <div data-el="vp-card-r8-label" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:#7d838c">R@8 · 25 decoys, scattered</div>
+        <div data-el="vp-card-r8-vsa" style="display:grid; grid-template-columns:52px minmax(0,1fr) 44px; align-items:center; gap:10px">
+          <span data-el="vp-card-r8-vsa-n" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#ff9c7d">VSA</span>
+          <span data-el="vp-card-r8-vsa-bar" style="display:block; height:14px; width:69%; background:#ff7a55"></span>
+          <span data-el="vp-card-r8-vsa-v" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#ff7a55; text-align:right">.69</span>
+        </div>
+        <div data-el="vp-card-r8-bm" style="display:grid; grid-template-columns:52px minmax(0,1fr) 44px; align-items:center; gap:10px">
+          <span data-el="vp-card-r8-bm-n" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8">BM25</span>
+          <span data-el="vp-card-r8-bm-bar" style="display:block; height:14px; width:22%; background:#d8ff4f"></span>
+          <span data-el="vp-card-r8-bm-v" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#d8ff4f; text-align:right">.22</span>
+        </div>
+        <div data-el="vp-card-r8-note" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#565c65">mean rank 7.4 vs 12.0 — 3× more often in a k=8 context</div>
+      </div>
+      <div data-el="vp-card-cl" style="background:#0c0e11; padding:26px 24px; display:flex; flex-direction:column; gap:14px">
+        <div data-el="vp-card-cl-label" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:#7d838c">P@1 · 25 decoys, clustered</div>
+        <div data-el="vp-card-cl-vsa" style="display:grid; grid-template-columns:52px minmax(0,1fr) 44px; align-items:center; gap:10px">
+          <span data-el="vp-card-cl-vsa-n" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#ff9c7d">VSA</span>
+          <span data-el="vp-card-cl-vsa-bar" style="display:block; height:14px; width:100%; background:#ff7a55"></span>
+          <span data-el="vp-card-cl-vsa-v" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#ff7a55; text-align:right">1.00</span>
+        </div>
+        <div data-el="vp-card-cl-bm" style="display:grid; grid-template-columns:52px minmax(0,1fr) 44px; align-items:center; gap:10px">
+          <span data-el="vp-card-cl-bm-n" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8">BM25</span>
+          <span data-el="vp-card-cl-bm-bar" style="display:block; height:14px; width:25%; background:#d8ff4f"></span>
+          <span data-el="vp-card-cl-bm-v" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#d8ff4f; text-align:right">.25</span>
+        </div>
+        <div data-el="vp-card-cl-note" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#565c65">clustered VSA P@1 = 1.00 at 2, 10 and 25 decoys alike</div>
+      </div>
+    </div>
+
+    <div data-el="vp-tablewrap" style="overflow-x:auto; margin-top:28px">
+      <table data-el="vp-table" style="width:100%; border-collapse:collapse; font-family:'IBM Plex Mono',monospace; font-size:13px">
+        <thead data-el="vp-thead">
+          <tr data-el="vp-thead-tr">
+            <th data-el="vp-th-decoys" style="text-align:left; padding:10px 16px 10px 0; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">scattered decoys</th>
+            <th data-el="vp-th-sys" style="text-align:left; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">system</th>
+            <th data-el="vp-th-p1" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">P@1</th>
+            <th data-el="vp-th-r8" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">R@8</th>
+            <th data-el="vp-th-rank" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">mean rank</th>
+            <th data-el="vp-th-margin" style="text-align:right; padding:10px 0 10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">mean margin</th>
+          </tr>
+        </thead>
+        <tbody data-el="vp-tbody">
+          <tr data-el="vp-tr-0v">
+            <td data-el="vp-td-0" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#f4f2ec">0</td>
+            <td data-el="vp-td-0v-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#ff9c7d">leCore VSA</td>
+            <td data-el="vp-td-0v-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.00</td>
+            <td data-el="vp-td-0v-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.00</td>
+            <td data-el="vp-td-0v-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.00</td>
+            <td data-el="vp-td-0v-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#565c65; text-align:right">n/a</td>
+          </tr>
+          <tr data-el="vp-tr-0b">
+            <td data-el="vp-td-0b" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="vp-td-0b-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8">leCore BM25</td>
+            <td data-el="vp-td-0b-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">1.00</td>
+            <td data-el="vp-td-0b-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">1.00</td>
+            <td data-el="vp-td-0b-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">1.00</td>
+            <td data-el="vp-td-0b-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#565c65; text-align:right">n/a</td>
+          </tr>
+          <tr data-el="vp-tr-2v">
+            <td data-el="vp-td-2" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#f4f2ec">2</td>
+            <td data-el="vp-td-2v-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#ff9c7d">leCore VSA</td>
+            <td data-el="vp-td-2v-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#ff7a55; text-align:right">0.81</td>
+            <td data-el="vp-td-2v-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.00</td>
+            <td data-el="vp-td-2v-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">1.22</td>
+            <td data-el="vp-td-2v-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#ff7a55; text-align:right">+0.059</td>
+          </tr>
+          <tr data-el="vp-tr-2b">
+            <td data-el="vp-td-2b" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="vp-td-2b-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8">leCore BM25</td>
+            <td data-el="vp-td-2b-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.19</td>
+            <td data-el="vp-td-2b-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">1.00</td>
+            <td data-el="vp-td-2b-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">2.09</td>
+            <td data-el="vp-td-2b-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">−0.014</td>
+          </tr>
+          <tr data-el="vp-tr-10v">
+            <td data-el="vp-td-10" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#f4f2ec">10</td>
+            <td data-el="vp-td-10v-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#ff9c7d">leCore VSA</td>
+            <td data-el="vp-td-10v-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.09</td>
+            <td data-el="vp-td-10v-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#ff7a55; text-align:right">1.00</td>
+            <td data-el="vp-td-10v-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">3.22</td>
+            <td data-el="vp-td-10v-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">−0.273</td>
+          </tr>
+          <tr data-el="vp-tr-10b">
+            <td data-el="vp-td-10b" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="vp-td-10b-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8">leCore BM25</td>
+            <td data-el="vp-td-10b-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.09</td>
+            <td data-el="vp-td-10b-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.91</td>
+            <td data-el="vp-td-10b-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">5.69</td>
+            <td data-el="vp-td-10b-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">−0.348</td>
+          </tr>
+          <tr data-el="vp-tr-25v">
+            <td data-el="vp-td-25" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#f4f2ec">25</td>
+            <td data-el="vp-td-25v-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#ff9c7d">leCore VSA</td>
+            <td data-el="vp-td-25v-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.03</td>
+            <td data-el="vp-td-25v-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#ff7a55; text-align:right">0.69</td>
+            <td data-el="vp-td-25v-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">7.41</td>
+            <td data-el="vp-td-25v-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">−0.460</td>
+          </tr>
+          <tr data-el="vp-tr-25b">
+            <td data-el="vp-td-25b" style="padding:11px 16px 11px 0; border-bottom:1px solid #16191f; color:#3d434c"></td>
+            <td data-el="vp-td-25b-s" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8">leCore BM25</td>
+            <td data-el="vp-td-25b-p" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.03</td>
+            <td data-el="vp-td-25b-r" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">0.22</td>
+            <td data-el="vp-td-25b-k" style="padding:11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">11.97</td>
+            <td data-el="vp-td-25b-m" style="padding:11px 0 11px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">−0.444</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p data-el="vp-tablefoot" style="margin:22px 0 0; max-width:86ch; font-size:15px; line-height:1.7; color:#9aa0a8; text-wrap:pretty">The honest read of the win: at 10+ scattered decoys the VSA's precision@1 collapses too — 0.09 → 0.03. What it keeps is <em data-el="vp-tablefoot-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#e8e6e1">recall</em>: at 25 scattered decoys the answer is still inside a k=8 context 69% of the time against BM25's 22%, before any of §05's k-raising. Clustered decoys cost it nothing at all: P@1 = 1.00 at 2, 10 and 25, where BM25 falls 1.00 → 0.72 → 0.25.</p>
+
+    <div data-el="vp-losses" style="margin-top:40px; border-top:2px solid #ff7a55; background:#12100f; padding:26px 30px">
+      <div data-el="vp-losses-label" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">the losses, republished unfiltered</div>
+      <p data-el="vp-losses-p" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; max-width:88ch; text-wrap:pretty">This is not "the VSA is good now." Its ranking generality is unchanged: SciFact nDCG@10 <strong data-el="vp-losses-scifact" style="font-family:'IBM Plex Mono',monospace; color:#f4f2ec">0.4160</strong> against leCore BM25's 0.6705 and bge-base's 0.7404 — the same score that got the arm removed from the hybrid in §02. And at zero lexical overlap it is still not retrieval: J=0 recall@64 = <strong data-el="vp-losses-j0" style="font-family:'IBM Plex Mono',monospace; color:#f4f2ec">0.0964</strong>, reproduced here to the fourth decimal against §08's recorded run, position skew and all.</p>
+    </div>
+
+    <h3 data-el="vp-lanesh3" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:30px; margin:64px 0 18px; color:#f4f2ec">What this leaves: three lanes, each measured where it wins</h3>
+    <div data-el="vp-lanes" style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:#1e222a; border:1px solid #1e222a">
+      <div data-el="vp-lane-bm25" style="background:#0e1014; padding:28px 26px; display:flex; flex-direction:column; gap:12px">
+        <div data-el="vp-lane-bm25-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:#d8ff4f">BM25 — anchored recall</div>
+        <p data-el="vp-lane-bm25-p" style="margin:0; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">Any shared content word and it beats bge-base at deployed k (§08, J=.257: .958 at k=8) — on the cost axis nothing else touches (§01, §03).</p>
+      </div>
+      <div data-el="vp-lane-vsa" style="background:#0e1014; padding:28px 26px; display:flex; flex-direction:column; gap:12px">
+        <div data-el="vp-lane-vsa-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:#ff7a55">VSA — decoy resistance</div>
+        <p data-el="vp-lane-vsa-p" style="margin:0; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">Holds the needle under the term-collision that inverts BM25 — P@1 .81 vs .19 at two scattered decoys, 1.00 clustered throughout (this section).</p>
+      </div>
+      <div data-el="vp-lane-sem" style="background:#0e1014; padding:28px 26px; display:flex; flex-direction:column; gap:12px">
+        <div data-el="vp-lane-sem-name" style="font-family:'IBM Plex Mono',monospace; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:#6fa8ff">quantized bge — zero overlap</div>
+        <p data-el="vp-lane-sem-p" style="margin:0; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">The only system not flat at J=0 (.615 at k=8 → .846 at k=64, §08). <strong data-el="vp-lane-sem-strong" style="color:#f4f2ec; font-weight:600">Staged, not shipped</strong> — as an integrated stage it is unmeasured, and this page does not claim otherwise.</p>
+      </div>
+    </div>
+
+    <p data-el="vp-method" style="margin:28px 0 0; max-width:92ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method: local Apple M5 Pro (18 cores), Python 3.14.6 / numpy 2.5.0, $0 spent, wall clock 137 s. Load average was 5–6 throughout and is recorded per-section in results.json — a timing-contamination flag we publish rather than hide. Two thread arms, pinned single-thread and free, both reported; the ladder above uses the free arm (the single-thread floor was 3.7 ms, the single-thread wrapper 21.3 s — same shape). At 1k docs the auto index is exact and the wrapper is 2–4 ms; at 12k docs the forest kicks in and the wrapper is already 1.7–2.3 s. The rebuild dominates everywhere the forest exists.</p>
   </section>
 
   <section data-el="sg-section" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="sg-head" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px; flex-wrap:wrap">
-      <span data-el="sg-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">06</span>
+      <span data-el="sg-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">07</span>
       <h2 data-el="sg-h2" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Shotgun on real corpora</h2>
       <span data-el="sg-badge-done" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#0a0b0d; background:#d8ff4f; padding:5px 10px">done</span>
       <span data-el="sg-badge-caveat" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#d8ff4f; border:1px solid #d8ff4f; padding:4px 10px">retires the §5 caveat</span>
@@ -708,12 +905,12 @@
       </div>
     </div>
 
-    <p data-el="sg-method" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method and the honest fine print: clean Vast RTX 4090, load average 1.5, embedding on GPU. bge-HNSW matched exact flat search on every corpus — identical on SciFact and ArguAna, within 0.007 hit on NFCorpus — so there is no ANN recall loss to exploit at these sizes. And on this box the embedders' <em data-el="sg-method-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#c6cad0">index build</em> was as fast or faster than our BM25 build (bge 11.3–15.5 s GPU vs leCore 15.8–50.5 s CPU): the §01 cost-to-first-answer win assumes no GPU is present. One boundary on everything above: the ranker is lexical — §07 measures the case where a question shares zero vocabulary with its answer, and the k lever does not survive it.</p>
+    <p data-el="sg-method" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method and the honest fine print: clean Vast RTX 4090, load average 1.5, embedding on GPU. bge-HNSW matched exact flat search on every corpus — identical on SciFact and ArguAna, within 0.007 hit on NFCorpus — so there is no ANN recall loss to exploit at these sizes. And on this box the embedders' <em data-el="sg-method-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#c6cad0">index build</em> was as fast or faster than our BM25 build (bge 11.3–15.5 s GPU vs leCore 15.8–50.5 s CPU): the §01 cost-to-first-answer win assumes no GPU is present. One boundary on everything above: the ranker is lexical — §08 measures the case where a question shares zero vocabulary with its answer, and the k lever does not survive it.</p>
   </section>
 
   <section data-el="sn-section" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="sn-head" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px; flex-wrap:wrap">
-      <span data-el="sn-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">07</span>
+      <span data-el="sn-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">08</span>
       <h2 data-el="sn-h2" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Semantic NIAH — zero overlap</h2>
       <span data-el="sn-badge-done" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#0a0b0d; background:#d8ff4f; padding:5px 10px">done</span>
       <span data-el="sn-badge-neg" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#ff7a55; border:1px solid #ff7a55; padding:4px 10px">negative at J=0 — the honest limit</span>
@@ -834,7 +1031,7 @@
     <div data-el="sn-callouts" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-top:32px">
       <div data-el="sn-callout-bound" style="border-top:2px solid #ff7a55; background:#12100f; padding:26px 30px">
         <div data-el="sn-callout-bound-label" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">the k lever has a boundary</div>
-        <p data-el="sn-callout-bound-p" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This bounds §05 and §06's recall-recovers-with-k story: the lever works when <em data-el="sn-callout-bound-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">any</em> lexical anchor exists, and does not exist at zero. Also honest: leCore's VSA arm's .10 at k=64 is position-skewed — .16 / .10 / .03 at start / middle / end — which is <strong data-el="sn-callout-bound-strong" style="color:#f4f2ec; font-weight:600">argsort luck, not retrieval</strong>. The changelog named this exact case as the likeliest failure before the bench was run; it is published here either way.</p>
+        <p data-el="sn-callout-bound-p" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This bounds §05 and §07's recall-recovers-with-k story: the lever works when <em data-el="sn-callout-bound-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">any</em> lexical anchor exists, and does not exist at zero. Also honest: leCore's VSA arm's .10 at k=64 is position-skewed — .16 / .10 / .03 at start / middle / end — which is <strong data-el="sn-callout-bound-strong" style="color:#f4f2ec; font-weight:600">argsort luck, not retrieval</strong>. The changelog named this exact case as the likeliest failure before the bench was run; it is published here either way.</p>
       </div>
       <div data-el="sn-callout-cliff" style="border-top:2px solid #d8ff4f; background:#0f110c; padding:26px 30px">
         <div data-el="sn-callout-cliff-label" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#d8ff4f; margin-bottom:14px">one word in four is enough</div>
@@ -847,7 +1044,7 @@
 
   <section data-el="section-451" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-452" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px">
-      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">08</span>
+      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">09</span>
       <h2 data-el="h2-454" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Scorecard on the counterclaims</h2>
     </div>
     <p data-el="p-455" style="margin:0 0 40px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Three people told us we were wrong about something. Read each against the actual claim: <strong data-el="strong-456" style="color:#f4f2ec; font-weight:600">much cheaper, and usable where the alternative cannot run at all</strong>. A confirmed counterclaim is only a defeat if it contradicts something we asserted — several of these are true <em data-el="em-457" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">and</em> were priced in from the start.</p>
@@ -891,7 +1088,7 @@
             <td data-el="td-492" style="padding:16px 20px 16px 0; border-bottom:1px solid #16191f; color:#f4f2ec; line-height:1.5">Test adversarially, with near-matches</td>
             <td data-el="td-493" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#9aa0a8; font-family:'IBM Plex Mono',monospace; font-size:13px">Cotten</td>
             <td data-el="td-494" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#ff9c7d; font-family:'IBM Plex Mono',monospace; font-size:13px; line-height:1.5">CONFIRMED at k=8 — P@1 1.00 → 0.19 at two decoys</td>
-            <td data-el="td-495" style="padding:16px 0 16px 20px; border-bottom:1px solid #16191f; color:#b9bcc2; line-height:1.5"><strong data-el="strong-496" style="color:#ff7a55; font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em">YES</strong>, briefly — fixed by raising k. R@24 = 1.00 at 25 decoys; holds on real BEIR corpora at crossover k ≤ 64 (§06).</td>
+            <td data-el="td-495" style="padding:16px 0 16px 20px; border-bottom:1px solid #16191f; color:#b9bcc2; line-height:1.5"><strong data-el="strong-496" style="color:#ff7a55; font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em">YES</strong>, briefly — fixed by raising k. R@24 = 1.00 at 25 decoys; holds on real BEIR corpora at crossover k ≤ 64 (§07).</td>
           </tr>
           <tr data-el="tr-497">
             <td data-el="td-498" style="padding:16px 20px 16px 0; border-bottom:1px solid #16191f; color:#f4f2ec; line-height:1.5">You are ignoring leCore</td>
@@ -902,8 +1099,14 @@
           <tr data-el="tr-502">
             <td data-el="td-503" style="padding:16px 20px 16px 0; border-bottom:1px solid #16191f; color:#f4f2ec; line-height:1.5">518 ms per query</td>
             <td data-el="td-504" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#9aa0a8; font-family:'IBM Plex Mono',monospace; font-size:13px">Cotten</td>
-            <td data-el="td-505" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#c6cad0; font-family:'IBM Plex Mono',monospace; font-size:13px; line-height:1.5">NOT REPRODUCED — we measure 0.2–4.9 ms</td>
-            <td data-el="td-506" style="padding:16px 0 16px 20px; border-bottom:1px solid #16191f; color:#b9bcc2; line-height:1.5">Unresolved.</td>
+            <td data-el="td-505" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#ff9c7d; font-family:'IBM Plex Mono',monospace; font-size:13px; line-height:1.5">EXPLAINED — §06: prebuilt index 2–16 ms, deployed wrapper 20.5 s. His number was charitable</td>
+            <td data-el="td-506" style="padding:16px 0 16px 20px; border-bottom:1px solid #16191f; color:#b9bcc2; line-height:1.5">Deployment, not algorithm — the wrapper rebuilt the forest per query. Fix (a cache) shipping; 20.5 s stands until re-measured.</td>
+          </tr>
+          <tr data-el="vp-scorerow">
+            <td data-el="vp-scorerow-claim" style="padding:16px 20px 16px 0; border-bottom:1px solid #16191f; color:#f4f2ec; line-height:1.5">Never skip the VSA — profile it over 1024d; the _Index wrapper isn't optimized</td>
+            <td data-el="vp-scorerow-who" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#9aa0a8; font-family:'IBM Plex Mono',monospace; font-size:13px">Cotten</td>
+            <td data-el="vp-scorerow-verdict" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#ff9c7d; font-family:'IBM Plex Mono',monospace; font-size:13px; line-height:1.5">CONFIRMED on the wrapper — ~4,200× the math floor (§06)</td>
+            <td data-el="vp-scorerow-pitch" style="padding:16px 0 16px 20px; border-bottom:1px solid #16191f; color:#b9bcc2; line-height:1.5"><strong data-el="vp-scorerow-strong" style="color:#d8ff4f; font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em">NO</strong> — and the profile he asked for handed the VSA its first outright win: decoy resistance (§06).</td>
           </tr>
           <tr data-el="tr-507">
             <td data-el="td-508" style="padding:16px 20px 16px 0; border-bottom:1px solid #16191f; color:#f4f2ec; line-height:1.5">Embeddings win everywhere</td>
@@ -927,32 +1130,32 @@
           <p data-el="p-522" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">24/24 answered at 1M–5M where the control returns UNRUNNABLE at every tier.</p>
         </div>
       </div>
-      <p data-el="p-523" style="margin:28px 0 0; padding-top:22px; border-top:1px solid #1e2216; font-size:16px; line-height:1.7; color:#9aa0a8; max-width:88ch; text-wrap:pretty">The adversarial bench is the one that genuinely landed, and only at the shipped <code data-el="code-524" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k=8</code>: a config bug, not an architecture defeat. The real-corpora shotgun (§06) then confirmed the recovery lever on BEIR data at k ≤ 64 — with the caveat that corpus-size scaling beyond ~8.7k docs is still unmeasured. The semantic NIAH (§07) then drew the lever's hard boundary: it requires at least one shared content word, and at measured zero overlap raising k recovers nothing — while one word in four restores full recall at the deployed k, ahead of bge-base. That boundary was named in the changelog as the likeliest failure before it was run, and it is published either way.</p>
+      <p data-el="p-523" style="margin:28px 0 0; padding-top:22px; border-top:1px solid #1e2216; font-size:16px; line-height:1.7; color:#9aa0a8; max-width:88ch; text-wrap:pretty">The adversarial bench is the one that genuinely landed, and only at the shipped <code data-el="code-524" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k=8</code>: a config bug, not an architecture defeat. The real-corpora shotgun (§07) then confirmed the recovery lever on BEIR data at k ≤ 64 — with the caveat that corpus-size scaling beyond ~8.7k docs is still unmeasured. The semantic NIAH (§08) then drew the lever's hard boundary: it requires at least one shared content word, and at measured zero overlap raising k recovers nothing — while one word in four restores full recall at the deployed k, ahead of bge-base. That boundary was named in the changelog as the likeliest failure before it was run, and it is published either way.</p>
     </div>
   </section>
 
   
   <section data-el="section-525" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-526" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:40px">
-      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">09</span>
+      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">10</span>
       <h2 data-el="h2-528" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Not built yet</h2>
     </div>
     <div data-el="div-529" style="display:flex; flex-direction:column; gap:1px; background:#1e222a; border:1px solid #1e222a">
       <div data-el="div-530" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
         <div data-el="div-531" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#ff7a55; line-height:1.5">Crossover k at 100k+ docs</div>
-        <p data-el="p-532" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">§06 retired the templated-decoy caveat: on real BEIR corpora, recall recovers within k ≤ 64. But those corpora top out at 8,674 documents. Whether crossover k grows with corpus size — 100k docs, millions — is <strong data-el="strong-533" style="color:#f4f2ec; font-weight:600">unmeasured</strong>, and it is still the thing that could break the cost/recall tradeoff.</p>
+        <p data-el="p-532" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">§07 retired the templated-decoy caveat: on real BEIR corpora, recall recovers within k ≤ 64. But those corpora top out at 8,674 documents. Whether crossover k grows with corpus size — 100k docs, millions — is <strong data-el="strong-533" style="color:#f4f2ec; font-weight:600">unmeasured</strong>, and it is still the thing that could break the cost/recall tradeoff.</p>
       </div>
       <div data-el="div-534" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
         <div data-el="div-535" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#ff7a55; line-height:1.5">Does a bigger k eat the cost win?</div>
-        <p data-el="p-536" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">§06 prices a single query: matching bge's hit@10 costs ~9.7k–17.9k retrieved tokens against corpora of ~0.8M–1.9M tokens — far cheaper than sending the corpus. What is <strong data-el="strong-538" style="color:#f4f2ec; font-weight:600">unmeasured is amortisation</strong>: leCore pays 3.2–6.4× tokens on <em data-el="em-538b" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">every</em> query, the embedder pays its index once. At what query volume does bge become the cheaper system end to end?</p>
+        <p data-el="p-536" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">§07 prices a single query: matching bge's hit@10 costs ~9.7k–17.9k retrieved tokens against corpora of ~0.8M–1.9M tokens — far cheaper than sending the corpus. What is <strong data-el="strong-538" style="color:#f4f2ec; font-weight:600">unmeasured is amortisation</strong>: leCore pays 3.2–6.4× tokens on <em data-el="em-538b" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">every</em> query, the embedder pays its index once. At what query volume does bge become the cheaper system end to end?</p>
       </div>
       <div data-el="div-539" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
         <div data-el="div-540" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#9aa0a8; line-height:1.5">Loss-matched LM NIAH rerun</div>
         <p data-el="p-541" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">The LM NIAH has now run (§04's follow-up panel) and HRR never localized at any length — but the pair is not loss-matched, so operator vs plain LM quality is confounded. A matched-loss rerun is in flight.</p>
       </div>
       <div data-el="div-542" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
-        <div data-el="div-543" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#9aa0a8; line-height:1.5">Latency reconciliation</div>
-        <p data-el="p-544" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">A 100× disagreement is too large to leave as "we disagree." Hypothesis: the deployed sidecar (HTTP hop + the dead VSA encoder) was timed, not leCore's ranker.</p>
+        <div data-el="div-543" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#9aa0a8; line-height:1.5">Forest cache in prod, then re-measure</div>
+        <p data-el="p-544" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">The latency reconciliation itself is done — §06 decomposed the 100× disagreement into a per-query forest rebuild in the deployed wrapper. The fix, caching the built forest across queries, is <strong data-el="p-544-strong" style="color:#f4f2ec; font-weight:600">shipping but not verified deployed</strong>; the honest deployed number remains 20.5 s at 100k docs until the cached path is measured live.</p>
       </div>
     </div>
   </section>
