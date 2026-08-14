@@ -10,31 +10,61 @@ tags:
   - deepseek-v4-flash
   - memory
   - overlay
+  - sidecar
 ---
 
 # lecore-deepseek-v4-flash-hrr
 
-A **DeepSeek-V4-Flash-0731 overlay** with holographic (HRR) memory written **into unused embed rows**. Same Flash. Cooler memory. MIT from the base.
+Stock **DeepSeek-V4-Flash-0731** behind a leCore gateway. Attention is unmodified. Long context is **spill + holographic rank + inject**, not a bigger window and not a new 284B.
 
-This is **not** vanilla Flash and **not** a sidecar-only attach. `lecore.json` says `in_weight=1`. `memory_index` lives in placeholder `embed.weight` rows `128000…128063`.
+This Hugging Face repo is the **embed overlay** (64 unused `embed.weight` rows `128000–128063`). That overlay is real and is **not** what retrieves a 99-million-word corpus. The encyclopedia path is the **HRR sidecar** on the live API.
 
-**The beat vs vanilla Flash is memory, not AIME.** Vanilla (and this overlay with sticky off) forgets a nonce the moment the next request has an empty `messages` list. Ours remembers. 0/5 vs **5/5**.
+**The beat vs vanilla Flash is memory cost, not AIME.** Bind the corpus once. Each question bills GPU tokens for the retrieved slice, not the whole dump.
 
-## Live status (2026-08-13)
+## Live API (2026-08-13)
 
-**85M-word (~134M-token) needle-in-haystack is 1:1.** A needle buried at ~50% depth recalls **identically** to short-context inference all the way up to ~85M words (~535MB body); the spilled answer equals the baseline answer (`recalled=True`), GPU saw ~1.7k tokens. It 413s at 87M words — that's the **512MiB `MAX_JSON_BODY` cap, not a recall failure** (the cap is raisable). The 98k row below was the ceiling *at the time*; the serve box's `max_model_len` is now **131072**, not 32768.
+Public door: [`https://lecore-front.fly.dev/v1`](https://lecore-front.fly.dev/v1) · model id `deepseek-v4-flash` · OpenAI-compatible.
 
-**Retrieval is real HRR now, not BM25.** `hrr-context` used a bag-of-words stand-in; it's now leCore-style VSA — `phrase(text) = Σ idf(tok)·count(tok)·atom(tok)` (fnv1a-seeded atoms, DIM 1024) + cosine recall, idf-zeroing corpus-wide filler, plus query-aware truncation so a needle at the end of a long chunk survives the attach budget.
+| Surface | Number | Meaning |
+| --- | --- | --- |
+| `GET /v1/models` `context_length` | **128000000** | Client-usable: what an SDK may send or persist via spill / `POST /v1/hrr/bind`. Not attention. |
+| One HTTP body | **~9.8M tokens** | RunPod edge ~32 MiB. Bigger corpora are multiple bind calls. |
+| vLLM `max_model_len` | **131072** | Tokens the transformer attends in one forward pass. |
+| Wikipedia BIND + ASK | **99M words**, 33 items | Planted fact returned, **`usage.gpu_tokens=938`**, 9.6s. Those words were never in the model. |
+| 1B-word BIND | **not done** | Died around 12M words. Do not cite. |
 
-**Gateway API-side wins (all live on the box):** history compaction (role-preserving live window; old turns spill role-marked), honest usage split (`usage.gpu_tokens` vs `usage.spill_tokens`), `/v1/responses` (`store` / `previous_response_id`), and sticky scoped to `user` / `X-HRR-Thread` (no shared `"default"` thread).
+**Regular-user chat test (OpenRouter-shaped, no attach):** [`hf-user-test.md`](https://huggingface.co/staccs/lecore-deepseek-v4-flash-hrr/blob/main/hf-user-test.md). No live pass files until recall returns a non-HTML hit.
+
+Cold start: the GPU worker is scale-to-zero on 2×H200 (or 2×RTX PRO 6000 Blackwell), volume locked to CA-MTL-3. `GET /v1/models` is instant (CPU front door). First `POST /v1/chat/completions` after idle loads ~156GB — hold it open for minutes. If the pool has no cards, chat waits or fails; that is placement, not an auth error.
+
+```bash
+# Cursor / any OpenAI client
+# Override OpenAI Base URL = https://lecore-front.fly.dev/v1
+# Model = deepseek-v4-flash
+# Authorization: Bearer <issued key>
+
+# Power path (optional): bind a book, then ask
+curl -s https://lecore-front.fly.dev/v1/hrr/bind \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"text":"...corpus chunk..."}'
+# → context_id
+curl -s https://lecore-front.fly.dev/v1/chat/completions \
+  -H "Authorization: Bearer $KEY" -H "X-HRR-Context: $CID" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-v4-flash","messages":[{"role":"user","content":"..."}]}'
+```
+
+Or dump a huge `messages` body. The gateway auto-spills. Cursor does not send `X-HRR-Context`; spill still runs.
+
+**Retrieval is HRR / VSA, not BM25.** Per-leaf IDF, k ≤ 0.1·D (DIM 1024), `bind(NAME)` / `bind(CODE)`, fail-closed on a zero query. Shared `encode_record({kind:passage})` tied every score and is gone.
 
 ## For degens & non-ML folks (read this first)
 
-Think of stock Flash as a brain with a whiteboard (the prompt). When the board is empty, it does not magically remember last turn. You paste history, or it shrugs.
+Stock Flash is a whiteboard. Empty board → it forgot. You paste the book again, or you pay for the book again.
 
-leCore adds a second trick: **holographic memory** — like writing with light through the whole crystal. Scratch half the crystal and you still read the picture. That’s HRR.
+leCore puts the book in a holographic sidecar. Ask a question; the gateway finds the page, stuffs a short slice into Flash, and you pay for that slice. Scratch the crystal, the picture is still there. That’s HRR.
 
-On this overlay the addresses for that memory sit **inside the weights** (unused tokenizer placeholder rows). A gateway in front can auto-stick a thread so you **do not send extra headers**. Select the model. Talk. It remembers.
+The 64 embed rows in this repo are a small in-weight address book from an earlier install. They do **not** hold Wikipedia. The 99M-word ASK used the sidecar.
 
 | What you care about | Stock Flash vibe | This overlay (Flash + in-weight HRR) |
 | --- | --- | --- |
@@ -92,10 +122,14 @@ Notes from the prove file: vLLM `prompt_tokens` 1785 << 32768 (blob not forwarde
 
 ## How to use
 
+**Product path (what we serve):** point any OpenAI client at `https://lecore-front.fly.dev/v1`, model `deepseek-v4-flash`, issued key. Cursor: Settings → Models → OpenAI API Key on, **Override OpenAI Base URL** = `https://lecore-front.fly.dev/v1`, add custom model `deepseek-v4-flash` (not a name that contains `gpt-`). First chat after idle can take minutes.
+
+**Weights path (this repo):** overlay only. Do not serve these files as a full 48-shard model.
+
 1. **Get stock Flash** (MIT, 48 shards) from [`deepseek-ai/DeepSeek-V4-Flash-0731`](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-0731).
-2. **Drop this overlay’s patched shard on top** (see below). Do not serve this repo as a full 48-shard model — it is shard-00001 + metadata.
-3. **Select the model.** Behind a leCore gateway: alias `deepseek-v4-flash`, auto-sticky ON, **no extra headers**. Optional `X-HRR-Thread` for isolation. Send `X-HRR-Sticky: off` if you want the amnesia control.
-4. **Talk.** Memory is headerless if the gateway binds after user text and attaches on the next ask.
+2. **Drop this overlay’s patched shard on top** (see below).
+3. **Sit behind a leCore gateway** if you want spill / bind / sticky. Overlay rows alone do not retrieve 99M words.
+4. Optional `X-HRR-Thread` isolates lab runs. `X-HRR-Sticky: off` is the amnesia control.
 
 ### Apply the overlay (do not download 48 shards twice)
 
@@ -156,7 +190,9 @@ Engine: [staccDOTsol/leCore](https://github.com/staccDOTsol/leCore).
 ## Provenance
 
 - Base: https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-0731
+- Live door: https://lecore-front.fly.dev/v1 (Fly responder → RunPod `7kams7pp6wy6n9`, 2×H200 / 2×RTX PRO 6000 Blackwell, volume `1kah2lfyvc` CA-MTL-3)
 - Overlay built + served: Vast instance `47588973` (`lecore-flash-serve`, 2×H200), 2026-08-12
+- 99M-word Wikipedia BIND+ASK: context `ctx_01KZXPPMVRM2RAJJW2V9NX3C6X`, `gpu_tokens=938`, 2026-08-13
 - SIG DIFF: `/workspace/tooling-post-api/flash-memory-sigdiff-20260812.md` (run `SIGD-6EF1FF5EAF`)
 - Capability live runs: [PR #4](https://github.com/staccDOTsol/leCore/pull/4)
 - KV spill prove: `/workspace/lecore/gateway/kv_spill_prove.json` (`needle_recalled=true`, `spill_tokens_est=6296298`, `prompt_tokens=2090`, `kv_spill=true`)
@@ -165,15 +201,16 @@ Engine: [staccDOTsol/leCore](https://github.com/staccDOTsol/leCore).
 
 ## Not claims
 
-- **Not** “we ran OG commodity Flash as a second column.”
-- **Not** SWE-bench / Terminal-Bench / DeepSWE / OSWorld. Those need sandboxes we did not run. Do not copy the stock Flash agent table onto this card as *our* scores.
-- **Not** OpenRouter live / Provider apply.
-- **Not** infinite context. Serve ceiling (`max_model_len`) on the prove box was still **32768**. A ~98k-token prompt was auto-spilled to HRR so vLLM only saw 1785 tokens.
-- **Not** a full MMLU-Pro card. **first-n 2743/3447 (79.6%)** of 12032; full run may still be going.
+- **Not** a rewritten Flash attention kernel. The 99M-word ASK is spill + rank + inject on stock vLLM.
+- **Not** “128 million tokens in the transformer.” `GET /v1/models` advertises client-usable context. GPU attend is **131072**.
+- **Not** a 1-billion-word prove. That bind died around 12M words.
+- **Not** “the 64 embed rows retrieved Wikipedia.” They did not.
+- **Not** SWE-bench / Terminal-Bench / DeepSWE / OSWorld. Those need sandboxes we did not run.
+- **Not** OpenRouter live. Provider apply is not submitted while the GPU pool can fail to place.
+- **Not** a full MMLU-Pro card. **first-n 2743/3447 (79.6%)** of 12032.
 - **Not** GDN registers / HRNN. Flash has no gated-delta recurrent state on this bridge.
-- **Not** a free compression of 284B.
 
-We measured sticky memory on the in-weight overlay, kept the other 47 shards stock, and wrote 64 passage addresses into rows the tokenizer does not emit.
+Capability / sticky tables below are the **overlay lab** (Vast `47588973`, then RunPod). The 99M-word row is the **sidecar** on the live door.
 
 ## License
 

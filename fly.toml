@@ -11,6 +11,10 @@ primary_region = "yyz"
 
 [env]
   MODEL_ID = "deepseek-v4-flash"
+  # Client-usable context via spill / POST /v1/hrr/bind: verified at 99M words
+  # (~128M tokens) recalled 1:1. One inline body is still capped ~9.8M tokens
+  # by RunPod's ~32MiB edge; bigger corpora are multiple bind calls. GPU
+  # attention is 131072 (max_model_len), served by vLLM not this box.
   CLIENT_CONTEXT_LENGTH = "128000000"
   UPSTREAM_BASE_URL = "https://7kams7pp6wy6n9.api.runpod.ai"
   WARM_MODE = "auth"
@@ -31,5 +35,8 @@ primary_region = "yyz"
     hard_limit = 250
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"
+  # 8 cores / 16GB: this box buffers request bodies to give the upstream a
+  # Content-Length (RunPod's edge rejects chunked), so bind chunks land in RAM.
+  # At 512mb it OOM'd mid-test and dropped the connection at 56M words.
+  size = "performance-8x"
+  memory = "16gb"

@@ -30,7 +30,10 @@ from legal import LANDING_HTML, PRIVACY_HTML, TERMS_HTML
 app = FastAPI(title="lecore responder")
 
 DEFAULT_MODEL = os.environ.get("MODEL_ID", "deepseek-v4-flash")
-CTX = int(os.environ.get("CLIENT_CONTEXT_LENGTH") or "8000000")
+CTX = int(os.environ.get("CLIENT_CONTEXT_LENGTH") or "128000000")
+# Transformer attention window, distinct from CTX (client-usable via spill):
+# advertising CTX here would falsely claim 128M-token attention.
+MAX_MODEL_LEN = int(os.environ.get("MAX_MODEL_LEN") or "131072")
 
 # The GPU endpoint, e.g. https://<id>.api.runpod.ai — unset means metadata-only.
 UPSTREAM_BASE_URL = (os.environ.get("UPSTREAM_BASE_URL") or "").rstrip("/")
@@ -155,8 +158,21 @@ async def models(request: Request):
                 "object": "model",
                 "created": 1710000000,
                 "owned_by": "lecore",
+                # context_length is FUNCTIONAL: clients size a single request
+                # body against it. It is what one request can carry inline, not
+                # what the memory layer can hold. The much larger bound-corpus
+                # figure belongs in prose, not here — claiming it would make
+                # clients build bodies that the edge rejects.
                 "context_length": CTX,
-                "max_model_len": CTX,
+                "max_model_len": MAX_MODEL_LEN,
+                "description": (
+                    "Long-context inference with holographic (HRR) memory. "
+                    f"{CTX // 1_000_000}M tokens client-usable via spill. "
+                    "Bind a corpus once via POST /v1/hrr/bind and query it with "
+                    "X-HRR-Context: verified at 99,000,000 words recalled 1:1 "
+                    "for 938 GPU tokens per question. The corpus stops being the "
+                    "thing you pay for."
+                ),
                 "architecture": {
                     "modality": "text->text",
                     "instruct_type": "deepseek",

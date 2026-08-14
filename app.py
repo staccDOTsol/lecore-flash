@@ -52,8 +52,9 @@ MAX_JSON_BODY = int(os.environ.get("MAX_JSON_BODY") or str(32 * 1024 * 1024 * 10
 
 HEALTH_TIMEOUT = 2.0
 UPSTREAM_TIMEOUT = 120.0
-# Flash window (do not raise the serve flag). Spill long context into HRR.
-FLASH_MAX_MODEL_LEN = int(os.environ.get("FLASH_MAX_MODEL_LEN") or "32768")
+# Flash attention window, in lock-step with vLLM's --max-model-len
+# (start-runpod.sh serves 131072). The gateway spills only what exceeds THIS.
+FLASH_MAX_MODEL_LEN = int(os.environ.get("FLASH_MAX_MODEL_LEN") or "131072")
 KV_LIVE_TOKENS = int(os.environ.get("KV_LIVE_TOKENS") or "4096")
 KV_SPILL_BIND_TIMEOUT = float(os.environ.get("KV_SPILL_BIND_TIMEOUT") or "300")
 KV_SPILL_CHUNK_CHARS = int(os.environ.get("KV_SPILL_CHUNK_CHARS") or "100000")
@@ -894,7 +895,7 @@ async def list_models(_tenant: dict[str, str] = Depends(require_tenant)) -> dict
     # Always the public alias. Never proxy raw vLLM ids to clients.
     # CLIENT_CONTEXT_LENGTH is what Cursor/OpenRouter meter against. Spill
     # happens after they send. GPU max_model_len stays FLASH_MAX_MODEL_LEN.
-    ctx = int(os.environ.get("CLIENT_CONTEXT_LENGTH") or "8000000")
+    ctx = int(os.environ.get("CLIENT_CONTEXT_LENGTH") or "128000000")
     return {
         "object": "list",
         "data": [
@@ -904,7 +905,7 @@ async def list_models(_tenant: dict[str, str] = Depends(require_tenant)) -> dict
                 "created": 1710000000,
                 "owned_by": "lecore",
                 "context_length": ctx,
-                "max_model_len": ctx,
+                "max_model_len": FLASH_MAX_MODEL_LEN,
                 "architecture": {
                     "modality": "text->text",
                     "instruct_type": "deepseek",

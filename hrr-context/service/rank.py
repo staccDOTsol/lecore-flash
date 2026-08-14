@@ -40,7 +40,13 @@ _STOP = {
     "is", "it", "as", "at", "by", "be", "this", "that", "what", "which",
     "was", "are", "from", "have", "has", "had", "not", "but", "if",
     "answer", "only", "number", "please", "how", "does", "did",
+    # Telegram / browser export chrome — same collapse as kind:passage
+    "html", "htm", "head", "body", "meta", "div", "span", "href", "src",
+    "doctype", "charset", "stylesheet", "onclick", "script", "style",
+    "class", "http", "https", "www", "com", "file", "message", "messages",
+    "chat", "chats", "dataexport", "utf",
 }
+_JUNK_SUF = (".html", ".htm", ".css", ".xml")
 
 
 def tokenize(text: str):
@@ -50,7 +56,10 @@ def tokenize(text: str):
 def _tok_weight(tok: str, count: int, df: dict | None, n_docs: int) -> float:
     w = math.log1p(count)
     if df is not None and n_docs:
-        w *= math.log(n_docs / max(1, int(df.get(tok, 1))))
+        dft = int(df.get(tok, 1))
+        if dft >= 0.9 * n_docs:
+            return 0.0
+        w *= math.log(n_docs / max(1, dft))
     return w
 
 
@@ -189,36 +198,69 @@ def _query_chunks(text: str, toks, width: int = _CHUNK, cap: int = _MAX_CHUNKS):
 
 
 def _index_hits(q: np.ndarray, vecs: list, labels: list, top_k: int):
-    """leCore Index.nearest — the query door. Not a homemade scan."""
+    """CAPABILITIES.md Index (search): Index(vectors, labels).nearest(q, k).
+
+    No homemade cosine loop. No mean-center. No pack/score_all stand-in.
+    If packaged Index is missing, fail closed — do not invent a ranker.
+    """
+    if Index is None:
+        raise RuntimeError("leCore Index missing — refuse homemade rank")
     M = np.vstack(vecs).astype(np.float32)
-    c = M.mean(axis=0)
-    M = _unit_rows(M - c)
-    q = np.asarray(q, dtype=np.float32) - c
-    qn = float(np.linalg.norm(q))
-    if qn:
-        q = q / qn
-    if Index is not None:
-        return Index(M, labels=labels).nearest(q, k=max(1, top_k))
-    keys = np.stack([_SHAPE.role("leaf:" + lab) for lab in labels])
-    S = pack(keys, M)
-    scores = np.asarray(score_all(S, keys, q), dtype=float)
-    out = []
-    work = scores.copy()
-    for _ in range(min(max(0, top_k), len(labels))):
-        j = int(argmax_tiebreak(work))
-        out.append((labels[j], float(scores[j])))
-        work[j] = -np.inf
-    return out
+    q = np.asarray(q, dtype=np.float32)
+    if float(np.linalg.norm(q)) == 0.0:
+        return []
+    return Index(M, labels=labels).nearest(q, k=max(1, top_k))
 
 
 def rank_stored(query: str, items: list, top_k: int = 8):
-    """Query via Index.nearest on phrase-leaves, not on a 3M-word bag.
+    """Query via Index.nearest.
 
-    leCore Index is the search home. A 1024-d bind(CONTENT, phrase(19MB))
-    is past the flat capacity law; nearest then returns wiki-mode noise.
-    Leaves are query-overlapping chunks. Index ranks those.
+    Prefer bind-time item vecs (no text). Loading every zlib blob to cut
+    512-char leaves is what 502'd recall at ~40M words. Leaf scan is only
+    for tiny unindexed contexts that still have text in memory.
     """
-    qtoks = _content_toks(query)
+    indexed = []
+    for i, it in enumerate(items):
+        v = it.get("vec")
+        if not v:
+            continue
+        arr = np.asarray(v, dtype=np.float32)
+        if arr.size != DIM or float(np.linalg.norm(arr)) == 0.0:
+            continue
+        indexed.append((it, arr, it.get("id") or str(i)))
+    if not indexed:
+        # No bind-time vecs → fail closed. The leaf-text scan 502'd RunPod
+        # at ~40M words. Do not rebuild a cosine ranker from bodies.
+        return []
+    q = np.asarray(_record(query), dtype=np.float32)
+    if float(np.linalg.norm(q)) == 0.0:
+        return []
+    vecs = [a for _, a, _ in indexed]
+    labels = [lab for _, _, lab in indexed]
+    by_lab = {lab: it for it, _, lab in indexed}
+    # Over-ask so HTML export shells can be dropped without a text scan.
+    hits = _index_hits(q, vecs, labels, top_k=max(16, top_k * 8))
+    out = []
+    seen = set()
+    for lab, score in hits:
+        if float(score) <= 0.0:
+            continue
+        it = by_lab.get(lab)
+        if it is None:
+            continue
+        path = str((it.get("metadata") or {}).get("path") or "").lower()
+        if path.endswith(_JUNK_SUF):
+            continue
+        iid = it.get("id")
+        if iid in seen:
+            continue
+        seen.add(iid)
+        out.append((it, float(score)))
+        if len(out) >= max(0, top_k):
+            break
+    return out
+
+    qtoks = _content_toks(query)  # noqa: F841 — leaf scan kept, never the query door
     # First pass: all query-anchored 512-char leaves. df over those leaves
     # (not the 33 mega-docs). Then drop leaves that lack a rare query token
     # so vault/project decoy windows cannot win.

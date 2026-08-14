@@ -1,3 +1,6 @@
+"""DEAD lookalike. Do not import. Query door is rank.py → leCore Index.nearest."""
+raise RuntimeError("ranker.py is TF-IDF cosine. Use rank.py (leCore Index.nearest).")
+
 """Bag-of-words TF·IDF cosine ranker (pure Python). Higher score = better."""
 from __future__ import annotations
 

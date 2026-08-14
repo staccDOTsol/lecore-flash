@@ -94,12 +94,36 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
     top_k = int(body.get("top_k") or 8)
     top_k = max(1, min(32, top_k))
     budget = body.get("budget_tokens")
-    items = APP.store.list_items(tenant, cid)
-    ranked = _rank(query, items, top_k=top_k)
+    items = APP.store.list_items(tenant, cid, load_text=False)
+    ranked = _rank(query, items, top_k=max(24, top_k * 8))
+    # Drop Telegram HTML shells without inflating them. Paths were not
+    # persisted on early binds; peek the [file:] / doctype prefix instead.
+    peek = APP.store.peek_prefixes(
+        tenant, cid, [it.get("id") for it, _ in ranked if it.get("id")]
+    )
+    kept = []
+    for it, score in ranked:
+        path = str((it.get("metadata") or {}).get("path") or peek.get(str(it.get("id") or ""), "")).lower()
+        pref = peek.get(str(it.get("id") or ""), "")
+        if path.endswith((".html", ".htm", ".css", ".xml")):
+            continue
+        if "<!doctype" in pref.lower() or pref.lstrip().startswith("<html"):
+            continue
+        if "messages.html" in pref.lower() or "/chats/chat_" in pref.lower():
+            continue
+        if ".app/" in pref.lower() or "discordchatexporter" in pref.lower():
+            continue
+        kept.append((it, score))
+        if len(kept) >= top_k:
+            break
+    ranked = kept
+    texts = APP.store.load_item_texts(
+        tenant, cid, [it.get("id") for it, _ in ranked if it.get("id")]
+    )
     out_items = []
     used = 0
     for it, score in ranked:
-        text = it.get("text") or ""
+        text = texts.get(str(it.get("id") or "")) or it.get("text") or ""
         if budget is not None:
             try:
                 b = int(budget)
@@ -109,9 +133,8 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
             if used + est > b and out_items:
                 break
             if est > b:
-                # truncate single oversized
                 chars = max(16, b * 4)
-                text = text[:chars]
+                text = _center_window(text, query, chars)
                 est = estimate_tokens(text)
             used += est
         out_items.append(
@@ -219,7 +242,7 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
         raise StoreError("invalid_request", "budget_tokens must be int", 400)
     budget = max(0, budget)
 
-    items = APP.store.list_items(tenant, cid)
+    items = APP.store.list_items(tenant, cid, load_text=False)
     if not items:
         return 200, {
             "object": "hrr.attach",
@@ -234,7 +257,10 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
         }
 
     query = _query_from_messages(messages)
-    ranked = _rank(query, items, top_k=32)
+    ranked = _rank(query, items, top_k=min(8, 32))
+    texts = APP.store.load_item_texts(
+        tenant, cid, [it.get("id") for it, _ in ranked if it.get("id")]
+    )
     # Pack into one system message under budget
     header = (
         "HRR external context (selected memory for this turn; "
@@ -244,14 +270,15 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
     chosen_ids = []
     parts = []
     for it, score in ranked:
-        block = f"- [{it.get('id')}] {it.get('text')}\n"
+        text = texts.get(str(it.get("id") or "")) or it.get("text") or ""
+        block = f"- [{it.get('id')}] {text}\n"
         est = estimate_tokens(block)
         if used + est > budget:
             # query-aware truncation: keep a window centered on the query's rarest
             # term so a needle at the END of a long chunk is not lost to front-cut.
             if not parts and budget > used + 8:
                 remain = (budget - used) * 4
-                win = _center_window(it.get("text") or "", query, remain)
+                win = _center_window(text, query, remain)
                 trunc = f"- [{it.get('id')}] {win}\n"
                 parts.append(trunc)
                 chosen_ids.append(it.get("id"))

@@ -48,6 +48,8 @@ def import_memory():
             nearest,
         )
         from holographic.caching_and_storage.holographic_index import Index  # noqa: E402
+        if Index is None:
+            raise RuntimeError("packaged leCore has no Index — refuse lookalike")
         from holographic.mesh_and_geometry.holographic_planshape import (  # noqa: E402
             ShapeVocab,
             encode_record,
@@ -98,7 +100,7 @@ def import_memory():
         "cosine": cosine,
         "unbind": unbind,
         "nearest": nearest,
-        "Index": None,
+        "Index": None,  # flat dump is not CAPABILITIES.md — import_memory refuses below
         "ShapeVocab": ShapeVocab,
         "encode_record": encode_record,
         "decode_record": decode_record,

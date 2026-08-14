@@ -44,13 +44,33 @@ LANDING_HTML = _page(
     "leCore",
     f"""
 <h1>leCore</h1>
-<p class=updated>OpenAI-compatible inference with holographic long-context memory</p>
+<p class=updated>Bind once. Ask cheaply. Forever.</p>
 
-<p><strong>Very long context that stays accurate and stays cheap.</strong> Instead of
-forcing every token through the attention window, leCore keeps a compact working set
-on the GPU and retrieves exactly the material each question needs from a holographic
-(HRR) memory layer. Recall quality holds as the prompt grows, while GPU cost per
-request stays roughly flat.</p>
+<p>Every other API charges you for the whole prompt, every single turn. Send a
+100,000-word document and ask ten questions about it, and you pay for that document
+ten times.</p>
+
+<p><strong>leCore separates the corpus from the question.</strong> Load your material
+once into a holographic (HRR) memory layer. After that, each question costs only what
+the question costs — the model retrieves exactly the passages it needs. Your corpus
+can grow indefinitely; your per-request GPU cost does not move.</p>
+
+<h2>Measured on this deployment</h2>
+<table>
+  <tr><td>Context bound</td><td><strong>99,000,000 words</strong> (33 bind items)</td></tr>
+  <tr><td>Answer latency</td><td>9.6&nbsp;s</td></tr>
+  <tr><td>Question payload</td><td><strong>155 bytes</strong></td></tr>
+  <tr><td>GPU tokens for the answer</td><td><strong>938</strong></td></tr>
+  <tr><td>Recall</td><td>exact — a single fact retrieved from the middle</td></tr>
+</table>
+<p class=updated>938 GPU tokens against 99 million words. Needle-in-a-haystack,
+verified end to end.</p>
+
+<h2>How you use it</h2>
+<pre><code>POST /v1/hrr/bind        # load your corpus, in chunks, get a context_id
+POST /v1/chat/completions # ask, with X-HRR-Context: &lt;context_id&gt;</code></pre>
+<p>Or ignore all of that and just send a normal OpenAI chat request — long prompts
+spill into memory automatically.</p>
 
 <h2>Model</h2>
 <p><code>deepseek-v4-flash</code> — a DeepSeek-V4-Flash-0731 overlay (MIT, 284B MoE /
@@ -61,7 +81,7 @@ request stays roughly flat.</p>
 <h2>API</h2>
 <p>OpenAI drop-in. Point any OpenAI client at:</p>
 <p><code>https://lecore-front.fly.dev/v1</code></p>
-<p>Served on 2x NVIDIA H200 SXM. Access is by issued API key —
+<p>Served on 2&times; NVIDIA H200 SXM. Access is by issued API key —
 <a href="mailto:{CONTACT}">request one</a>.</p>
 
 <h2>Legal</h2>

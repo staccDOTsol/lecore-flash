@@ -56,7 +56,7 @@ class ContextStore:
         blobs = d / "blobs"
         blobs.mkdir(exist_ok=True)
         items = ctx.get("items") or []
-        ids, hashes, seen, added = [], [], [], []
+        ids, hashes, seen, added, paths = [], [], [], [], []
         vecs = []
         for it in items:
             iid = str(it["id"])
@@ -65,6 +65,7 @@ class ContextStore:
             hashes.append(h)
             seen.append(int(it.get("seen") or 1))
             added.append(float(it.get("added_at") or 0))
+            paths.append(str((it.get("metadata") or {}).get("path") or ""))
             v = it.get("vec")
             vecs.append(np.asarray(v if v else [0.0] * 1024, dtype=np.float32))
             raw = (it.get("text") or "").encode("utf-8")
@@ -81,6 +82,7 @@ class ContextStore:
             tenant=np.asarray(ctx["tenant_id"]),
             created=np.asarray(float(ctx.get("created_at") or 0.0)),
             disabled=np.asarray(int(bool(ctx.get("disabled")))),
+            paths=np.asarray(paths),
         )
         # drop any leftover pretty-JSON from the old store
         old = self._path(ctx["context_id"])
@@ -113,11 +115,14 @@ class ContextStore:
                 continue
             text = it.get("text")
             iid = it.get("id")
-            if text is None or str(text) == "" or not iid:
+            if not iid:
+                continue
+            has_vec = bool(it.get("vec"))
+            if (text is None or str(text) == "") and not has_vec:
                 continue
             kept = {
                 "id": str(iid),
-                "text": str(text),
+                "text": "" if text is None else str(text),
                 "metadata": it.get("metadata") if isinstance(it.get("metadata"), dict) else {},
                 "added_at": it.get("added_at") or 0,
                 "hash": it.get("hash"),
@@ -133,7 +138,7 @@ class ContextStore:
             out.append(kept)
         return out
 
-    def _load_holo(self, context_id: str) -> Optional[dict]:
+    def _load_holo(self, context_id: str, load_text: bool = True) -> Optional[dict]:
         d = self._holo_dir(context_id)
         state = d / "state.npz"
         if not state.exists():
@@ -145,6 +150,7 @@ class ContextStore:
             seen = z["seen"].tolist() if "seen" in z.files else [1] * len(ids)
             added = z["added"].tolist() if "added" in z.files else [0] * len(ids)
             vecs = z["vecs"]
+            paths = [str(x) for x in z["paths"].tolist()] if "paths" in z.files else [""] * len(ids)
             tenant = str(z["tenant"])
             created = float(z["created"]) if "created" in z.files else 0.0
             disabled = bool(int(z["disabled"])) if "disabled" in z.files else False
@@ -155,19 +161,20 @@ class ContextStore:
         for i, iid in enumerate(ids):
             h = hashes[i] if i < len(hashes) else ""
             text = ""
-            bp = blobs / (h or iid)
-            if bp.exists():
-                try:
-                    text = zlib.decompress(bp.read_bytes()).decode("utf-8")
-                except (OSError, zlib.error, UnicodeDecodeError):
-                    text = ""
+            if load_text:
+                bp = blobs / (h or iid)
+                if bp.exists():
+                    try:
+                        text = zlib.decompress(bp.read_bytes()).decode("utf-8")
+                    except (OSError, zlib.error, UnicodeDecodeError):
+                        text = ""
             rec = {
                 "id": iid,
                 "text": text,
                 "hash": h,
                 "seen": int(seen[i]) if i < len(seen) else 1,
                 "added_at": float(added[i]) if i < len(added) else 0,
-                "metadata": {},
+                "metadata": {"path": paths[i]} if i < len(paths) and paths[i] else {},
             }
             if i < len(vecs):
                 rec["vec"] = vecs[i].astype(np.float32).tolist()
@@ -180,8 +187,8 @@ class ContextStore:
             "items": self._sanitize_items(items),
         }
 
-    def _load(self, context_id: str) -> Optional[dict]:
-        holo = self._load_holo(context_id)
+    def _load(self, context_id: str, load_text: bool = True) -> Optional[dict]:
+        holo = self._load_holo(context_id, load_text=load_text)
         if holo is not None:
             return holo
         path = self._path(context_id)
@@ -205,10 +212,10 @@ class ContextStore:
     def mint_item_id(self) -> str:
         return "m_" + new_ulid()[:16]
 
-    def get_for_tenant(self, tenant_id: str, context_id: str) -> dict:
+    def get_for_tenant(self, tenant_id: str, context_id: str, load_text: bool = True) -> dict:
         if not context_id:
             raise StoreError("invalid_request", "context_id required", 400)
-        ctx = self._load(context_id)
+        ctx = self._load(context_id, load_text=load_text)
         # Unknown OR wrong tenant → 404 (anti-enumeration)
         if ctx is None or ctx.get("tenant_id") != tenant_id:
             raise StoreError("context_not_found", "unknown context_id", 404)
@@ -233,7 +240,7 @@ class ContextStore:
         with self._lock:
             minted = False
             if context_id:
-                ctx = self._load(context_id)
+                ctx = self._load(context_id, load_text=False)
                 if ctx is None:
                     # Allow bind-with-id only if format valid and we create under tenant
                     if not CTX_RE.match(context_id):
@@ -334,7 +341,7 @@ class ContextStore:
                 "invalid_request", "provide non-empty item_ids or all:true", 400
             )
         with self._lock:
-            ctx = self.get_for_tenant(tenant_id, context_id)
+            ctx = self.get_for_tenant(tenant_id, context_id, load_text=False)
             before = len(ctx["items"])
             if all_items:
                 ctx["items"] = []
@@ -375,7 +382,66 @@ class ContextStore:
             except OSError:
                 pass
 
-    def list_items(self, tenant_id: str, context_id: str) -> List[dict]:
+    def list_items(self, tenant_id: str, context_id: str, load_text: bool = True) -> List[dict]:
         with self._lock:
-            ctx = self.get_for_tenant(tenant_id, context_id)
+            ctx = self.get_for_tenant(tenant_id, context_id, load_text=load_text)
             return list(ctx.get("items") or [])
+
+    def peek_prefixes(self, tenant_id: str, context_id: str, item_ids: List[str], n: int = 240) -> dict:
+        """First n decoded chars. Incremental zlib — do not inflate 8MB HTML."""
+        want = {str(i) for i in item_ids if i}
+        out: dict = {}
+        if not want:
+            return out
+        with self._lock:
+            ctx = self.get_for_tenant(tenant_id, context_id, load_text=False)
+            blobs = self._holo_dir(context_id) / "blobs"
+            for it in ctx.get("items") or []:
+                iid = str(it.get("id") or "")
+                if iid not in want:
+                    continue
+                h = str(it.get("hash") or "")
+                bp = blobs / (h or iid)
+                if not bp.exists():
+                    out[iid] = ""
+                    continue
+                try:
+                    dec = zlib.decompressobj()
+                    buf = b""
+                    with bp.open("rb") as f:
+                        while len(buf) < n * 4:
+                            chunk = f.read(4096)
+                            if not chunk:
+                                break
+                            buf += dec.decompress(chunk)
+                            if dec.eof:
+                                break
+                    out[iid] = buf[: n * 4].decode("utf-8", "replace")[:n]
+                except (OSError, zlib.error, UnicodeDecodeError):
+                    out[iid] = ""
+        return out
+
+    def load_item_texts(self, tenant_id: str, context_id: str, item_ids: List[str]) -> dict:
+        """Decompress only the named items. Rank must not load the whole store."""
+        want = {str(i) for i in item_ids if i}
+        out: dict = {}
+        if not want:
+            return out
+        with self._lock:
+            ctx = self.get_for_tenant(tenant_id, context_id, load_text=False)
+            blobs = self._holo_dir(context_id) / "blobs"
+            for it in ctx.get("items") or []:
+                iid = str(it.get("id") or "")
+                if iid not in want:
+                    continue
+                text = it.get("text") or ""
+                if not text:
+                    h = str(it.get("hash") or "")
+                    bp = blobs / (h or iid)
+                    if bp.exists():
+                        try:
+                            text = zlib.decompress(bp.read_bytes()).decode("utf-8")
+                        except (OSError, zlib.error, UnicodeDecodeError):
+                            text = ""
+                out[iid] = text
+        return out
