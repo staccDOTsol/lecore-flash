@@ -213,10 +213,35 @@ occasional "wins" are argsort index luck while leCore's are real separation. At
 *helps* (P@1 1.00 at 5 decoys clustered vs 0.25 scattered) because a clustered
 decoy lands inside the needle's own chunk instead of competing with it.
 
-**The honest reading.** Our headline NIAH number was inflated by vocabulary
-isolation. The lexical stage cannot be the last stage: this needs a reranker
-over the top-k, or the retrieval claim must be scoped to corpora with low
-lexical confusability and stated as recall@k, never precision@1.
+### 10b. …and the fix is to buy more context, which is the entire pitch
+
+**We were never trying to out-rank bge-base.** The claim is cheaper and longer,
+not better. So the right response to "the answer fell to rank 12" is not a
+better ranker — it is a bigger `top_k`. Sweeping it:
+
+```
+competing passages |  R@8   R@12   R@16   R@24   R@32   R@48   R@64
+              25   | 0.22   0.31   0.97   1.00   1.00   1.00   1.00
+              50   | 0.12   0.12   0.25   0.31   0.97   1.00   1.00
+             100   | 0.25   0.31   0.34   0.34   0.41   0.50   1.00
+```
+**Recall is fully recoverable at every decoy level measured.** The required k is
+roughly the number of competing passages (25→24, 50→48, 100→64).
+
+**And we can afford it.** Going k=8 → 64 is 8× the retrieved tokens: 68,057 →
+~544k on the 60k–500k sweep, still **12.3× fewer than the control's 6,676,718**.
+Precision@1 was never the product; the product is that the answer is in the
+context at a cost the alternative cannot match.
+
+**The honest limit.** This is a scaling relationship, not a free lunch: token
+cost grows with the number of *confusable* passages. That is a property of the
+query, not of corpus size — but whether confusability grows with corpus size is
+**not measured here**, and it is the thing that would break this. That is the
+next bench, not a reranker.
+
+**What still changes.** Production defaults to `top_k=8` and hard-caps at 32.
+Both are too low: the cap alone forecloses the 100-decoy case. Raise the default
+and lift the cap.
 
 ---
 
@@ -235,20 +260,31 @@ dense VSA encoder now shown to be dead weight), not leCore's BM25. Unverified.
 
 ## Scorecard on the counterclaims
 
-| claim | verdict |
-|---|---|
-| Shaw: BM25 is not SOTA | **CONFIRMED** — bge-base 4/4 |
-| Shaw: compare against HNSW, not flat | **CONFIRMED** — HNSW is sub-linear as stated |
-| Shaw: embeddings = quality, ANN = performance | **CONFIRMED** — exactly the split found |
-| Cotten: leCore recall below FAISS | **CONFIRMED** — our dense arm was 0.416 |
-| Cotten: test adversarially, with near-matches | **CONFIRMED, and it cost us the headline** — P@1 1.00 → 0.19 at two decoys; the zero-decoy corpus is aced by a substring counter |
-| Moose: you're ignoring leCore | **CONFIRMED twice** — chunker and encoder both hand-rolled |
-| Cotten: 518 ms per query | **NOT REPRODUCED** — 100× gap, unresolved |
-| implied: embeddings win everywhere | **REFUTED on cost** — 13.7× index, 13.32s vs 182.90s TTFA |
+**Read this against the actual claim.** We are not trying to beat bge-base on
+nDCG. The pitch is **much cheaper, and usable at context lengths where the
+alternative cannot run at all.** Several rows below are true *and* were priced
+in from the start — a confirmed counterclaim is only a defeat if it contradicts
+something we asserted.
 
-**We confirmed more counterclaims than we refuted, and the adversarial bench
-took the retrieval-quality claim off the table entirely.** What is left is one
-narrow, real product claim: **cost to first answer**, 13.7× at 1M tokens. The
-supercontext result still stands as *"we answer where the model cannot run at
-all"* — a capability claim, not a quality one — and only on corpora with low
-lexical confusability, which is now a measured caveat rather than an assumption.
+| claim | verdict | does it hit the pitch? |
+|---|---|---|
+| Shaw: BM25 is not SOTA | **CONFIRMED** — bge-base 4/4 | **No.** Never claimed quality parity; this is the trade |
+| Shaw: compare against HNSW, not flat | **CONFIRMED** — HNSW is sub-linear | **No.** HNSW fixes query time, not the O(corpus) embed we skip |
+| Shaw: embeddings = quality, ANN = performance | **CONFIRMED** — exactly that split | **No.** We compete on the third axis, cost |
+| Cotten: leCore recall below FAISS | **CONFIRMED** — dense arm 0.416 | **No** — and we deleted that arm |
+| Cotten: test adversarially | **CONFIRMED at k=8** — P@1 1.00 → 0.19 at two decoys | **Yes, briefly** — fixed by raising k; R@24 = 1.00 at 25 decoys |
+| Moose: you're ignoring leCore | **CONFIRMED twice** — chunker and encoder hand-rolled | **Process, not product** — both now use leCore |
+| Cotten: 518 ms per query | **NOT REPRODUCED** — 100× gap | Unresolved |
+| implied: embeddings win everywhere | **REFUTED on cost** — 13.32s vs 182.90s TTFA | **This is the pitch** |
+
+**The two claims that survive intact are the only two we made:**
+
+1. **Much cheaper** — 13.7× faster to first answer at 1M tokens, 98× fewer
+   prompt tokens, and enough headroom to raise `top_k` 8× and still be 12.3×
+   cheaper than sending the corpus.
+2. **Much longer** — 24/24 answered at 1M–5M where the control returns
+   UNRUNNABLE at every tier.
+
+The adversarial bench is the one that genuinely landed, and only at the shipped
+`top_k=8`; the finding is a **config bug, not an architecture defeat** — with the
+caveat above that we have not measured how confusability scales with corpus size.

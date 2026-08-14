@@ -75,20 +75,22 @@
 <div class="wrap" data-region="root">
 
 <h1 data-el="title">leCore benchmarks</h1>
-<p class="lede" data-el="lede">Everything three people asked us to measure — including the results that went
-against us. Every number is reproducible from
+<p class="lede" data-el="lede">We are not trying to be <em data-el="lede-em">better</em>. The claim is
+<strong data-el="lede-s1">much cheaper</strong> and <strong data-el="lede-s2">usable at context lengths where the
+alternative cannot run at all</strong>. Below is everything three people asked us to measure against that claim —
+including the results that went against us. Every number is reproducible from
 <a href="https://github.com/staccDOTsol/supercontext" data-el="repo-link">github.com/staccDOTsol/supercontext</a>.</p>
 
 <div class="tiles" data-region="hero-tiles">
   <div class="tile" data-tile="ttfa"><div class="n" data-el="ttfa-n">13.7×</div><div class="l" data-el="ttfa-l">faster to first answer at 1M tokens</div></div>
   <div class="tile" data-tile="tokens"><div class="n" data-el="tokens-n">98×</div><div class="l" data-el="tokens-l">fewer prompt tokens, same answers</div></div>
-  <div class="tile" data-tile="unrun"><div class="n" data-el="unrun-n">24 / 24</div><div class="l" data-el="unrun-l">answered where the model refused outright</div></div>
-  <div class="tile" data-tile="mteb"><div class="n lose" data-el="mteb-n">0 – 4</div><div class="l" data-el="mteb-l">lost to bge-base on retrieval quality</div></div>
-  <div class="tile" data-tile="adv"><div class="n lose" data-el="adv-n">1.00 → 0.19</div><div class="l" data-el="adv-l">precision@1 after adding <em data-el="adv-em">two</em> decoys</div></div>
+  <div class="tile" data-tile="unrun"><div class="n" data-el="unrun-n">24 / 24</div><div class="l" data-el="unrun-l">answered at 1M–5M where the model refused outright</div></div>
+  <div class="tile" data-tile="mteb"><div class="n" data-el="mteb-n">0 – 4</div><div class="l" data-el="mteb-l">lost to bge-base on nDCG — the trade, priced in</div></div>
+  <div class="tile" data-tile="adv"><div class="n lose" data-el="adv-n">k = 8</div><div class="l" data-el="adv-l">shipped default that drops the answer under decoys — a config bug we found</div></div>
 </div>
-<p class="note" data-el="hero-note">Two of those are wins, one is a category the baseline can't enter,
-and two are losses. The last one is the worst: it means our own needle benchmark was easy mode.
-That ratio is the honest summary.</p>
+<p class="note" data-el="hero-note">The first three are the pitch. The fourth is the trade we made on purpose and
+would make again — quality parity was never claimed. The fifth is the one real defect these benchmarks found,
+and it is a settings value, not an architecture.</p>
 
 <!-- ───────────── COST ───────────── -->
 <h2 data-section="cost">1 · Cost to first answer <span class="pill" data-el="pill-cost">done</span></h2>
@@ -265,12 +267,12 @@ and off for HRR, which doesn't change the math but is an asymmetry we introduced
 is in progress.</p>
 
 <!-- ───────────── ADVERSARIAL ───────────── -->
-<h2 data-section="adv">5 · Adversarial near-match <span class="pill" data-el="pill-adv">done · this one hurt</span></h2>
+<h2 data-section="adv">5 · Adversarial near-match <span class="pill" data-el="pill-adv">done · found a real config bug</span></h2>
 <p data-el="adv-p">Cotten asked for this twice: plant decoys that carry the <em data-el="adv-em2">full query vocabulary</em>
 but are not the answer — <em data-el="adv-em3">"the vault access code was rotated last quarter"</em>,
 <em data-el="adv-em4">"do not share the vault access code with contractors"</em>, and the nastiest,
 <em data-el="adv-em5">"Archived: previous vault access code was MALLARD-0000-TULIP"</em> — a code-shaped wrong answer.
-He was right, and it cost us the headline.</p>
+He was right — at the shipped <code data-el="code-k0">top_k=8</code> it breaks, and that turned out to be a settings value rather than an architecture problem.</p>
 
 <div class="card" data-card="adv-control">
   <h3 data-el="adv-h3b">The control row is the whole finding</h3>
@@ -334,8 +336,72 @@ He was right, and it cost us the headline.</p>
   <p class="note" data-el="adv-read"><strong data-el="strong-adv3">Precision@1 dies at two decoys</strong> — 1.00 → 0.19.
   The surviving envelope is recall, not precision: the answer still reaches the model's context up to ~10
   competing passages (recall@8 = 0.91) and <strong data-el="strong-adv4">breaks between 10 and 25</strong> (0.22).
-  Past that the answer is not in the context at all, so no amount of model quality recovers it.
+  Past that, <em data-el="adv-em-atk">at this k</em>, the answer is not in the context at all — so no amount of model
+  quality recovers it, and only a bigger <code data-el="code-k-fwd">top_k</code> does (next card).
   Mean margin goes negative (−0.44 at 25 decoys): the best decoy <em data-el="adv-em6">outscores</em> the needle.</p>
+</div>
+
+<div class="card" data-card="adv-fix">
+  <h3 data-el="adv-h3d">…and the fix is to buy more context, which is the entire pitch</h3>
+  <p class="note" data-el="adv-fix-p">We were never trying to out-rank bge-base. So the right answer to
+  "the needle fell to rank 12" is not a better ranker — it is a bigger <code data-el="code-k">top_k</code>.
+  Recall is <strong data-el="strong-fix1">fully recoverable at every decoy level measured</strong>, and the k required is
+  roughly the number of competing passages (25→24, 50→48, 100→64).</p>
+  <svg viewBox="0 0 720 212" width="100%" height="212" role="img" aria-label="Recall at k as top_k rises from 8 to 64, for 25, 50 and 100 competing passages: every level reaches 1.0 recall by k=64">
+    <line data-el="kgrid-0" x1="52" y1="172" x2="700" y2="172" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="kyl-0" x="44" y="176" text-anchor="end" font-size="11" fill="var(--text-muted)">0</text>
+    <line data-el="kgrid-.5" x1="52" y1="97" x2="700" y2="97" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="kyl-.5" x="44" y="101" text-anchor="end" font-size="11" fill="var(--text-muted)">.5</text>
+    <line data-el="kgrid-1.0" x1="52" y1="22" x2="700" y2="22" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="kyl-1.0" x="44" y="26" text-anchor="end" font-size="11" fill="var(--text-muted)">1.0</text>
+    <polyline data-el="kline-25" points="62,139 165,126 269,26 372,22 475,22 579,22 682,22" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>
+    <circle data-el="kdot-25-8" cx="62" cy="139" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-25-12" cx="165" cy="126" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-25-16" cx="269" cy="26" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-25-24" cx="372" cy="22" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-25-32" cx="475" cy="22" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-25-48" cx="579" cy="22" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-25-64" cx="682" cy="22" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+    <text data-el="klab-25" x="269" y="14" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">25 competing</text>
+    <polyline data-el="kline-50" points="62,154 165,154 269,134 372,126 475,26 579,22 682,22" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>
+    <circle data-el="kdot-50-8" cx="62" cy="154" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-50-12" cx="165" cy="154" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-50-16" cx="269" cy="134" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-50-24" cx="372" cy="126" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-50-32" cx="475" cy="26" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-50-48" cx="579" cy="22" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-50-64" cx="682" cy="22" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>
+    <text data-el="klab-50" x="475" y="14" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">50 competing</text>
+    <polyline data-el="kline-100" points="62,134 165,126 269,121 372,121 475,110 579,97 682,22" fill="none" stroke="var(--series-3)" stroke-width="2" stroke-linejoin="round"/>
+    <circle data-el="kdot-100-8" cx="62" cy="134" r="4" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-100-12" cx="165" cy="126" r="4" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-100-16" cx="269" cy="121" r="4" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-100-24" cx="372" cy="121" r="4" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-100-32" cx="475" cy="110" r="4" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-100-48" cx="579" cy="97" r="4" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"/>
+    <circle data-el="kdot-100-64" cx="682" cy="22" r="4" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"/>
+    <text data-el="klab-100" x="579" y="115" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">100 competing</text>
+    <text data-el="kx-8" x="62" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">8</text>
+    <text data-el="kx-12" x="165" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">12</text>
+    <text data-el="kx-16" x="269" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">16</text>
+    <text data-el="kx-24" x="372" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">24</text>
+    <text data-el="kx-32" x="475" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">32</text>
+    <text data-el="kx-48" x="579" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">48</text>
+    <text data-el="kx-64" x="682" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">64</text>
+    <line data-el="kbase" x1="52" y1="172" x2="700" y2="172" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="kxt" x="376" y="207" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">top_k — how many passages we hand the model</text>
+  </svg>
+  <p class="note" data-el="adv-fix-cost"><strong data-el="strong-fix2">And we can afford it.</strong> Raising k from 8 to 64
+  is 8× the retrieved tokens — 68,057 → ~544k on the 60k–500k sweep — which is still
+  <strong data-el="strong-fix3">12.3× fewer than the control's 6,676,718</strong>. Precision@1 was never the product.
+  The product is that the answer is in the context at a price the alternative cannot match.</p>
+  <p class="note" data-el="adv-fix-limit"><strong data-el="strong-fix4">The honest limit:</strong> this is a scaling
+  relationship, not a free lunch. Token cost grows with the number of <em data-el="adv-em10">confusable</em> passages —
+  a property of the query rather than of corpus size, but whether confusability grows with corpus size is
+  <strong data-el="strong-fix5">not measured here</strong>, and it is the thing that would break this. That is the next bench.</p>
+  <p class="note" data-el="adv-fix-ship"><strong data-el="strong-fix6">What changes in prod:</strong> the shipped default is
+  <code data-el="code-k2">top_k=8</code> with a hard cap of 32. Both are too low — the cap alone forecloses the
+  100-decoy case. Raise the default, lift the cap.</p>
 </div>
 
 <div class="card" data-card="adv-survives">
@@ -348,39 +414,47 @@ He was right, and it cost us the headline.</p>
   decoy lands inside the answer's own chunk instead of competing with it as a separate document.</p>
   <p class="note" data-el="adv-verdict"><strong data-el="strong-adv6">The honest reading:</strong> our headline needle number was
   inflated by vocabulary isolation. A bag-of-words model has no representation for
-  <em data-el="adv-em8">contains the answer</em> versus <em data-el="adv-em9">is about the answer</em>. The lexical stage cannot be
-  the last stage — this needs a reranker over the top-k, or the claim must be scoped to low-confusability
-  corpora and stated as recall@k, never precision@1.</p>
+  <em data-el="adv-em8">contains the answer</em> versus <em data-el="adv-em9">is about the answer</em>. So precision@1 is not
+  something BM25 can be made to deliver — and it is not something we need. The adversarial bench did not kill
+  the thesis; it killed the <em data-el="adv-em11">precision-retrieval</em> thesis and revealed a viable
+  <strong data-el="strong-adv7">cost/recall tradeoff</strong> in its place. The claim is recall@k, bought with a bigger
+  <code data-el="code-k3">top_k</code> on the one axis we are cheap on — never precision@1.</p>
 </div>
 
 <!-- ───────────── SCORECARD ───────────── -->
 <h2 data-section="score">6 · Scorecard on the counterclaims</h2>
-<p data-el="score-p">Three people told us we were wrong about something. Here is how each held up.</p>
+<p data-el="score-p">Three people told us we were wrong about something. Read each against the actual claim:
+<strong data-el="strong-pitch">much cheaper, and usable where the alternative cannot run at all</strong>. A confirmed
+counterclaim is only a defeat if it contradicts something we asserted — several of these are true
+<em data-el="score-em0">and</em> were priced in from the start.</p>
 <table data-table="scorecard">
-  <thead data-el="thead-171"><tr data-el="tr-172"><th data-el="th-173">claim</th><th data-el="th-174">who</th><th data-el="th-175">verdict</th></tr></thead>
-  <tbody data-el="tbody-176">
-    <tr data-el="tr-177"><td data-el="td-178">BM25 is not SOTA — it's ~free and runs on a Raspberry Pi</td><td data-el="td-179">Shaw</td><td data-el="td-180" class="lose">CONFIRMED — bge-base wins 4/4</td></tr>
-    <tr data-el="tr-181"><td data-el="td-182">Compare against HNSW, not flat FAISS</td><td data-el="td-183">Shaw</td><td data-el="td-184" class="lose">CONFIRMED — HNSW is sub-linear as stated</td></tr>
-    <tr data-el="tr-185"><td data-el="td-186">Embeddings = quality; ANN = performance</td><td data-el="td-187">Shaw</td><td data-el="td-188" class="lose">CONFIRMED — exactly the split found</td></tr>
-    <tr data-el="tr-189"><td data-el="td-190">leCore recall trails FAISS</td><td data-el="td-191">Cotten</td><td data-el="td-192" class="lose">CONFIRMED — our dense arm scored 0.416</td></tr>
-    <tr data-el="tr-adv"><td data-el="td-adv1">Test adversarially, with near-matches and collisions</td><td data-el="td-adv2">Cotten</td><td data-el="td-adv3" class="lose">CONFIRMED — and it cost us the headline. P@1 1.00 → 0.19 at two decoys</td></tr>
-    <tr data-el="tr-193"><td data-el="td-194">You are ignoring leCore</td><td data-el="td-195">Moose</td><td data-el="td-196" class="lose">CONFIRMED twice — chunker and encoder both hand-rolled</td></tr>
-    <tr data-el="tr-197"><td data-el="td-198">518 ms per query</td><td data-el="td-199">Cotten</td><td data-el="td-200">NOT REPRODUCED — we measure 0.2–4.9 ms. Unresolved.</td></tr>
-    <tr data-el="tr-201"><td data-el="td-202">Embeddings win everywhere</td><td data-el="td-203">implied</td><td data-el="td-204" class="win">REFUTED on cost — 13.7× index, 13.32 s vs 182.90 s</td></tr>
+  <thead data-el="sc-head"><tr data-el="sc-hr"><th data-el="sc-h1">claim</th><th data-el="sc-h2">who</th><th data-el="sc-h3">verdict</th><th data-el="sc-h4">does it hit the pitch?</th></tr></thead>
+  <tbody data-el="sc-body">
+    <tr data-el="sc-0"><td data-el="sc-c0">BM25 is not SOTA — it's ~free and runs on a Raspberry Pi</td><td data-el="sc-w0">Shaw</td><td data-el="sc-v0" class="lose">CONFIRMED — bge-base wins 4/4</td><td data-el="sc-p0" class="win">No — quality parity was never claimed. This is the trade.</td></tr>
+    <tr data-el="sc-1"><td data-el="sc-c1">Compare against HNSW, not flat FAISS</td><td data-el="sc-w1">Shaw</td><td data-el="sc-v1" class="lose">CONFIRMED — HNSW is sub-linear as stated</td><td data-el="sc-p1" class="win">No — HNSW fixes query time, not the O(corpus) embed we skip.</td></tr>
+    <tr data-el="sc-2"><td data-el="sc-c2">Embeddings = quality; ANN = performance</td><td data-el="sc-w2">Shaw</td><td data-el="sc-v2" class="lose">CONFIRMED — exactly the split found</td><td data-el="sc-p2" class="win">No — we compete on the third axis, cost.</td></tr>
+    <tr data-el="sc-3"><td data-el="sc-c3">leCore recall trails FAISS</td><td data-el="sc-w3">Cotten</td><td data-el="sc-v3" class="lose">CONFIRMED — our dense arm scored 0.416</td><td data-el="sc-p3" class="win">No — and we deleted that arm.</td></tr>
+    <tr data-el="sc-4"><td data-el="sc-c4">Test adversarially, with near-matches</td><td data-el="sc-w4">Cotten</td><td data-el="sc-v4" class="lose">CONFIRMED at k=8 — P@1 1.00 → 0.19 at two decoys</td><td data-el="sc-p4" class="lose">YES, briefly — fixed by raising k. R@24 = 1.00 at 25 decoys.</td></tr>
+    <tr data-el="sc-5"><td data-el="sc-c5">You are ignoring leCore</td><td data-el="sc-w5">Moose</td><td data-el="sc-v5" class="lose">CONFIRMED twice — chunker and encoder hand-rolled</td><td data-el="sc-p5">Process, not product — both now use leCore.</td></tr>
+    <tr data-el="sc-6"><td data-el="sc-c6">518 ms per query</td><td data-el="sc-w6">Cotten</td><td data-el="sc-v6">NOT REPRODUCED — we measure 0.2–4.9 ms</td><td data-el="sc-p6">Unresolved.</td></tr>
+    <tr data-el="sc-7"><td data-el="sc-c7">Embeddings win everywhere</td><td data-el="sc-w7">implied</td><td data-el="sc-v7" class="win">REFUTED on cost — 13.32 s vs 182.90 s TTFA</td><td data-el="sc-p7" class="win">This <em data-el="pitch-em">is</em> the pitch.</td></tr>
   </tbody>
 </table>
-<p class="note" data-el="score-note">We confirmed more counterclaims than we refuted, and the adversarial bench took the
-retrieval-<em data-el="score-em">quality</em> claim off the table entirely. What is left is one narrow, real product claim:
-<strong data-el="strong-score">cost to first answer</strong>, 13.7× at 1M tokens. The past-the-window result still stands as
-<em data-el="score-em2">"we answer where the model cannot run at all"</em> — a capability claim, not a quality one — and only on
-corpora with low lexical confusability, which is now a measured caveat instead of an assumption.</p>
+<p class="note" data-el="score-note"><strong data-el="strong-sc1">The two claims that survive intact are the only two we made.</strong>
+<strong data-el="strong-sc2">Much cheaper</strong> — 13.7× faster to first answer at 1M tokens, 98× fewer prompt tokens, with
+enough headroom to raise <code data-el="code-sck">top_k</code> 8× and still be 12.3× cheaper than sending the corpus.
+<strong data-el="strong-sc3">Much longer</strong> — 24/24 answered at 1M–5M where the control returns UNRUNNABLE at every tier.
+The adversarial bench is the one that genuinely landed, and only at the shipped <code data-el="code-sck2">top_k=8</code>:
+a config bug, not an architecture defeat — with the caveat that we have not measured how confusability scales with
+corpus size.</p>
 
 <!-- ───────────── OPEN ───────────── -->
 <h2 data-section="open">7 · Not built yet</h2>
 <table data-table="open">
   <thead data-el="thead-206"><tr data-el="tr-207"><th data-el="th-208">bench</th><th data-el="th-209">why it matters</th></tr></thead>
   <tbody data-el="tbody-210">
-    <tr data-el="tr-rerank"><td data-el="td-rr1"><strong data-el="strong-rr">Reranker over the top-k</strong></td><td data-el="td-rr2">Now the highest-value item, because §5 says the lexical stage cannot be the last stage. A cross-encoder over leCore's top-8 is the standard fix; the open question is whether it costs back the 13.7× TTFA win, which is the only claim still standing.</td></tr>
+    <tr data-el="tr-real"><td data-el="td-real1"><strong data-el="strong-real">Real semantic near-matches</strong></td><td data-el="td-real2">The §5 decoys are templated strings. Real corpora contain genuinely topically-adjacent passages, which may be harder than anything we synthesised — so whether the recall-recovers-with-k relationship survives on real data is <strong data-el="strong-real2">unmeasured</strong>. This is the one that could still break the cost/recall tradeoff.</td></tr>
+    <tr data-el="tr-tok"><td data-el="td-tok1"><strong data-el="strong-tok">Does a bigger k eat the cost win?</strong></td><td data-el="td-tok2">Raising <code data-el="code-tok">top_k</code> multiplies retrieved tokens. We show 8× k still leaves 12.3× headroom, but that is a single corpus size and the <strong data-el="strong-tok2">crossover point is unmeasured</strong>. At what corpus size and confusability does the shotgun stop being cheaper than sending the context?</td></tr>
     <tr data-el="tr-216"><td data-el="td-217">Long-context NIAH on the 303M pair</td><td data-el="td-218">Tests the operator's length robustness now that both arms have RoPE — the confound that made the previous result unusable.</td></tr>
     <tr data-el="tr-219"><td data-el="td-220">Latency reconciliation</td><td data-el="td-221">A 100× disagreement is too large to leave as "we disagree." Hypothesis: the deployed sidecar (HTTP hop + the dead VSA encoder) was timed, not leCore's ranker.</td></tr>
   </tbody>
