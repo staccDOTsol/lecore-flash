@@ -25,6 +25,7 @@ from rank import (  # noqa: E402
     tokenize,
 )
 from store import ContextStore, StoreError  # noqa: E402
+import semantic_stage  # noqa: E402  — imports nothing heavy; cold when SEMANTIC_STAGE=off
 
 VERSION = "0.1.0-dogfood"
 DEFAULT_BUDGET = 1024
@@ -335,6 +336,27 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
             ranked = []          # fail back to the vec path, never 500
     if not ranked:
         ranked = _rank(query, items, top_k=max(24, top_k * 8))
+    # SEMANTIC_STAGE (env-gated, default off — zero behavior change when off):
+    # quantized-bge second stage. rerank = re-order BM25's top-k; union = a
+    # parallel semantic lane whose candidates UNION with BM25's before the
+    # budget cut (the J=0 fix — at zero stem overlap BM25 returns nothing
+    # rankable). NOT the dead dense-VSA arm; no score fusion (measured:
+    # fusing dense into BM25 degraded monotonically). When the stage is ON
+    # and broken it raises — a silent BM25 fallback would poison before/after.
+    if semantic_stage.mode() != "off" and query:
+        if cached is not None and cached.texts is not None:
+            _ct = cached.texts
+
+            def _texts_of(ids, _t=_ct):
+                return {str(i): _t.get(str(i)) or "" for i in ids}
+        else:
+            def _texts_of(ids):
+                return APP.store.load_item_texts(tenant, cid, ids)
+        ranked = semantic_stage.apply_stage(
+            query, ranked, items, _texts_of,
+            cache_key=(tenant, cid, APP.store.state_version(cid)),
+            top_k=max(24, top_k * 8),
+        )
     # Drop Telegram HTML shells without inflating them. Paths were not
     # persisted on early binds; peek the [file:] / doctype prefix instead.
     peek_ids = [it.get("id") for it, _ in ranked if it.get("id")]
