@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>leCore benchmarks — what we measured, and what it refuted</title>
-<meta name="description" content="Reproducible retrieval benchmarks for leCore: cost to first answer, MTEB, past-the-window, a 303M matched pair, and the adversarial near-match test. Including the results that went against us.">
+<meta name="description" content="Reproducible retrieval benchmarks for leCore: cost to first answer, MTEB, past-the-window, a 303M matched pair, the adversarial near-match test, and the real-corpora BEIR shotgun. Including the results that went against us.">
 <meta property="og:title" content="leCore benchmarks — what we measured, and what it refuted">
 <meta property="og:description" content="We are not trying to be better. The claim is much cheaper, and usable at context lengths where the alternative cannot run at all.">
 <meta name="theme-color" content="#0a0b0d">
@@ -24,7 +24,7 @@
   <div data-el="div-2" style="position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:14px 40px; background:rgba(10,11,13,0.86); backdrop-filter:blur(12px); border-bottom:1px solid #1c2027">
     <div data-el="div-3" style="display:flex; align-items:baseline; gap:12px">
       <span data-el="span-4" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#d8ff4f">leCore</span>
-      <span data-el="span-5" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#6d737c">benchmarks · 7 sections</span>
+      <span data-el="span-5" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#6d737c">benchmarks · 8 sections</span>
     </div>
     <a data-el="a-6" href="https://github.com/staccDOTsol/supercontext" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8; border-bottom:1px solid #2a2f37">staccDOTsol/supercontext ↗</a>
   </div>
@@ -514,7 +514,7 @@
     <div data-el="div-414" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-top:32px">
       <div data-el="div-415" style="border-top:2px solid #ff7a55; background:#12100f; padding:26px 30px">
         <div data-el="div-416" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">the honest limit</div>
-        <p data-el="p-417" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This is a scaling relationship, not a free lunch. Token cost grows with the number of <em data-el="em-418" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">confusable</em> passages — a property of the query rather than of corpus size, but whether confusability grows with corpus size is <strong data-el="strong-419" style="color:#f4f2ec; font-weight:600">not measured here</strong>, and it is the thing that would break this. That is the next bench.</p>
+        <p data-el="p-417" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This is a scaling relationship, not a free lunch. Token cost grows with the number of <em data-el="em-418" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">confusable</em> passages — a property of the query rather than of corpus size, but whether confusability grows with corpus size is <strong data-el="strong-419" style="color:#f4f2ec; font-weight:600">not measured here</strong>, and it is the thing that would break this. That bench has since run on real corpora — §06: recall recovers within k ≤ 64 on all three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open.</p>
       </div>
       <div data-el="div-420" style="border-top:2px solid #d8ff4f; background:#0f110c; padding:26px 30px">
         <div data-el="div-421" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#d8ff4f; margin-bottom:14px">what changed in prod</div>
@@ -543,9 +543,126 @@
     </div>
   </section>
 
+  <section data-el="sg-section" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
+    <div data-el="sg-head" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px; flex-wrap:wrap">
+      <span data-el="sg-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">06</span>
+      <h2 data-el="sg-h2" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Shotgun on real corpora</h2>
+      <span data-el="sg-badge-done" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#0a0b0d; background:#d8ff4f; padding:5px 10px">done</span>
+      <span data-el="sg-badge-caveat" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#d8ff4f; border:1px solid #d8ff4f; padding:4px 10px">retires the §5 caveat</span>
+    </div>
+    <p data-el="sg-intro" style="margin:0 0 40px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">§5's decoys were templated strings we wrote ourselves, which left one open question: does <em data-el="sg-intro-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">recall recovers with k</em> survive corpora where the confusable passages are real? So: three BEIR corpora with real judged queries, leCore BM25 against GPU-embedded baselines in the same harness, hit@k swept from 1 to 200. The question is the <strong data-el="sg-intro-strong" style="color:#f4f2ec; font-weight:600">crossover</strong>: at what k does leCore's hit rate reach what bge-base delivers at k=10? Answer: <strong data-el="sg-intro-strong2" style="color:#f4f2ec; font-weight:600">k = 32–64 on all three</strong>, at 3.2–6.4× the retrieved tokens.</p>
+
+    <div data-el="sg-chartpanel" style="border:1px solid #1e222a; background:#0e1014; padding:32px 34px 30px">
+      <div data-el="sg-chartmeta" style="display:flex; align-items:baseline; justify-content:space-between; gap:24px; margin-bottom:24px; flex-wrap:wrap">
+        <div data-el="sg-charttitle" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#7d838c">hit@k vs k — SciFact, the hardest crossover of the three · higher is better</div>
+        <div data-el="sg-legend" style="display:flex; gap:20px; align-items:center">
+          <span data-el="sg-legend-le" style="display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8"><span data-el="sg-legend-le-swatch" style="display:block; width:16px; height:3px; background:#d8ff4f"></span>leCore BM25</span>
+          <span data-el="sg-legend-bge" style="display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8"><span data-el="sg-legend-bge-swatch" style="display:block; width:16px; height:3px; background:#6fa8ff"></span>bge-base</span>
+        </div>
+      </div>
+      <svg data-el="sg-svg" viewBox="0 0 900 296" style="width:100%; height:auto; display:block; overflow:visible" role="img" aria-label="hit at k on SciFact: bge-base reaches 0.883 at k equals 10; leCore BM25 reaches 0.893 at k equals 64 — the crossover — and both curves keep rising to k equals 200">
+        <line data-el="sg-grid-1" x1="60" y1="30" x2="788" y2="30" stroke="#1e222a" stroke-width="1"></line>
+        <line data-el="sg-grid-2" x1="60" y1="140" x2="788" y2="140" stroke="#1e222a" stroke-width="1"></line>
+        <line data-el="sg-grid-3" x1="60" y1="250" x2="788" y2="250" stroke="#2a2f37" stroke-width="1"></line>
+        <text data-el="sg-ylab-1" x="48" y="34" text-anchor="end" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">1.0</text>
+        <text data-el="sg-ylab-2" x="48" y="144" text-anchor="end" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">.75</text>
+        <text data-el="sg-ylab-3" x="48" y="254" text-anchor="end" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">.5</text>
+        <line data-el="sg-target" x1="60" y1="81.3" x2="788" y2="81.3" stroke="#6fa8ff" stroke-width="1" stroke-dasharray="5 4" opacity="0.55"></line>
+        <line data-el="sg-crossline" x1="655.6" y1="44" x2="655.6" y2="250" stroke="#2a2f37" stroke-width="1" stroke-dasharray="4 3"></line>
+        <polyline data-el="sg-line-bge" points="60.0,198.7 126.2,160.5 192.4,104.8 258.5,87.2 324.7,81.3 390.9,72.5 457.1,60.8 523.3,59.3 589.5,52.0 655.6,52.0 721.8,44.7 788.0,38.8" fill="none" stroke="#6fa8ff" stroke-width="2.5"></polyline>
+        <polyline data-el="sg-line-le" points="60.0,230.9 126.2,184.0 192.4,140.0 258.5,118.0 324.7,109.2 390.9,98.9 457.1,94.5 523.3,90.1 589.5,82.8 655.6,76.9 721.8,71.1 788.0,63.7" fill="none" stroke="#d8ff4f" stroke-width="2.5"></polyline>
+        <circle cx="324.7" cy="81.3" r="4" fill="#6fa8ff"></circle>
+        <circle cx="655.6" cy="52.0" r="4" fill="#6fa8ff"></circle>
+        <circle cx="324.7" cy="109.2" r="4" fill="#d8ff4f"></circle>
+        <circle cx="655.6" cy="76.9" r="4" fill="#d8ff4f"></circle>
+        <circle cx="655.6" cy="76.9" r="8" fill="none" stroke="#d8ff4f" stroke-width="1.5"></circle>
+        <text data-el="sg-lab-bge10" x="324.7" y="71" text-anchor="middle" fill="#6fa8ff" font-family="IBM Plex Mono, monospace" font-size="12">.88</text>
+        <text data-el="sg-lab-bge64" x="655.6" y="41" text-anchor="middle" fill="#6fa8ff" font-family="IBM Plex Mono, monospace" font-size="12">.95</text>
+        <text data-el="sg-lab-le10" x="324.7" y="127" text-anchor="middle" fill="#d8ff4f" font-family="IBM Plex Mono, monospace" font-size="12">.82</text>
+        <text data-el="sg-lab-le64" x="668" y="97" text-anchor="start" fill="#d8ff4f" font-family="IBM Plex Mono, monospace" font-size="12">.89</text>
+        <text data-el="sg-lab-cross" x="648" y="120" text-anchor="end" fill="#8b9160" font-family="IBM Plex Mono, monospace" font-size="12">crossover</text>
+        <text data-el="sg-lab-end-bge" x="798" y="43" text-anchor="start" fill="#6fa8ff" font-family="IBM Plex Mono, monospace" font-size="12">bge-base .980</text>
+        <text data-el="sg-lab-end-le" x="798" y="68" text-anchor="start" fill="#d8ff4f" font-family="IBM Plex Mono, monospace" font-size="12">leCore .923</text>
+        <text data-el="sg-lab-end-target" x="798" y="86" text-anchor="start" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">bge @10 = .883</text>
+        <text data-el="sg-xlab-1" x="60.0" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">1</text>
+        <text data-el="sg-xlab-2" x="126.2" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">2</text>
+        <text data-el="sg-xlab-3" x="192.4" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">5</text>
+        <text data-el="sg-xlab-4" x="258.5" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">8</text>
+        <text data-el="sg-xlab-5" x="324.7" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">10</text>
+        <text data-el="sg-xlab-6" x="390.9" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">16</text>
+        <text data-el="sg-xlab-7" x="457.1" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">24</text>
+        <text data-el="sg-xlab-8" x="523.3" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">32</text>
+        <text data-el="sg-xlab-9" x="589.5" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">48</text>
+        <text data-el="sg-xlab-10" x="655.6" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">64</text>
+        <text data-el="sg-xlab-11" x="721.8" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">100</text>
+        <text data-el="sg-xlab-12" x="788.0" y="272" text-anchor="middle" fill="#6d737c" font-family="IBM Plex Mono, monospace" font-size="12">200</text>
+        <text data-el="sg-xcaption" x="424" y="292" text-anchor="middle" fill="#565c65" font-family="IBM Plex Mono, monospace" font-size="11">k — passages retrieved per query · SciFact, 5,183 docs, 300 judged queries</text>
+      </svg>
+      <p data-el="sg-chartfoot" style="margin:32px 0 0; padding-top:22px; border-top:1px solid #1e222a; font-size:15px; line-height:1.6; color:#9aa0a8; max-width:84ch; text-wrap:pretty">leCore reaches <strong data-el="sg-chartfoot-strong" style="color:#f4f2ec; font-weight:600">.893 at k=64</strong>, clearing bge-base's .883 at k=10 — on the corpus where that took the most context. Real corpora land at <em data-el="sg-chartfoot-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#e8e6e1">gentler</em> k than §5's worst-case templated decoys, where the required k was roughly the full count of competing passages.</p>
+    </div>
+
+    <div data-el="sg-tablewrap" style="overflow-x:auto; margin-top:28px">
+      <table data-el="sg-table" style="width:100%; border-collapse:collapse; font-family:'IBM Plex Mono',monospace; font-size:13px">
+        <thead data-el="sg-thead">
+          <tr data-el="sg-thead-tr">
+            <th data-el="sg-th-corpus" style="text-align:left; padding:10px 16px 10px 0; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">corpus</th>
+            <th data-el="sg-th-docs" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">docs / queries</th>
+            <th data-el="sg-th-bge10" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">bge hit@10</th>
+            <th data-el="sg-th-le10" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">leCore hit@10</th>
+            <th data-el="sg-th-cross" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#d8ff4f; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">crossover k</th>
+            <th data-el="sg-th-lecross" style="text-align:right; padding:10px 16px; border-bottom:1px solid #2a2f37; color:#d8ff4f; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">leCore hit@k</th>
+            <th data-el="sg-th-tok" style="text-align:right; padding:10px 0 10px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">token cost</th>
+          </tr>
+        </thead>
+        <tbody data-el="sg-tbody">
+          <tr data-el="sg-tr-scifact">
+            <td data-el="sg-td-scifact" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#f4f2ec">SciFact</td>
+            <td data-el="sg-td-scifact-docs" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">5,183 / 300</td>
+            <td data-el="sg-td-scifact-bge" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.883</td>
+            <td data-el="sg-td-scifact-le" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.820</td>
+            <td data-el="sg-td-scifact-k" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">k = 64</td>
+            <td data-el="sg-td-scifact-hit" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">0.893</td>
+            <td data-el="sg-td-scifact-tok" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">6.4× · ~17,857 tok/q</td>
+          </tr>
+          <tr data-el="sg-tr-nfcorpus">
+            <td data-el="sg-td-nfcorpus" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#f4f2ec">NFCorpus</td>
+            <td data-el="sg-td-nfcorpus-docs" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">3,633 / 323</td>
+            <td data-el="sg-td-nfcorpus-bge" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.746</td>
+            <td data-el="sg-td-nfcorpus-le" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.681</td>
+            <td data-el="sg-td-nfcorpus-k" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">k = 32</td>
+            <td data-el="sg-td-nfcorpus-hit" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">0.755</td>
+            <td data-el="sg-td-nfcorpus-tok" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">3.2× · ~9,725 tok/q</td>
+          </tr>
+          <tr data-el="sg-tr-arguana">
+            <td data-el="sg-td-arguana" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#f4f2ec">ArguAna</td>
+            <td data-el="sg-td-arguana-docs" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">8,674 / 1,401</td>
+            <td data-el="sg-td-arguana-bge" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.884</td>
+            <td data-el="sg-td-arguana-le" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">0.685</td>
+            <td data-el="sg-td-arguana-k" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">k = 48</td>
+            <td data-el="sg-td-arguana-hit" style="padding:12px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">0.894</td>
+            <td data-el="sg-td-arguana-tok" style="padding:12px 0 12px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">4.8× · ~10,431 tok/q</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div data-el="sg-callouts" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-top:32px">
+      <div data-el="sg-callout-honest" style="border-top:2px solid #ff7a55; background:#12100f; padding:26px 30px">
+        <div data-el="sg-callout-honest-label" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">raising k helps them too</div>
+        <p data-el="sg-callout-honest-p" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">Do not read this as parity. Give bge-base the same k=64 and it scores <strong data-el="sg-callout-honest-strong" style="font-family:'IBM Plex Mono',monospace; color:#f4f2ec">.950 / .854 / .991</strong> on the three corpora — more context helps everyone. What this bench establishes is that the recall-recovery lever survives real corpora, and what it costs: 3.2–6.4× tokens to match bge's k=10. The sellable number is <strong data-el="sg-callout-honest-strong2" style="color:#f4f2ec; font-weight:600">cost per hit without a GPU or an embedding pass</strong>, not "we catch up."</p>
+      </div>
+      <div data-el="sg-callout-prod" style="border-top:2px solid #d8ff4f; background:#0f110c; padding:26px 30px">
+        <div data-el="sg-callout-prod-label" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#d8ff4f; margin-bottom:14px">inside the shipped cap</div>
+        <p data-el="sg-callout-prod-p" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">Production now defaults to <code data-el="sg-callout-prod-code1" style="font-family:'IBM Plex Mono',monospace; color:#f4f2ec">top_k=16</code> with a cap of <code data-el="sg-callout-prod-code2" style="font-family:'IBM Plex Mono',monospace; color:#f4f2ec">128</code> — every crossover k measured here (32–64) sits inside it. The old cap of 32 would have foreclosed SciFact's k=64 outright.</p>
+      </div>
+    </div>
+
+    <p data-el="sg-method" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method and the honest fine print: clean Vast RTX 4090, load average 1.5, embedding on GPU. bge-HNSW matched exact flat search on every corpus — identical on SciFact and ArguAna, within 0.007 hit on NFCorpus — so there is no ANN recall loss to exploit at these sizes. And on this box the embedders' <em data-el="sg-method-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#c6cad0">index build</em> was as fast or faster than our BM25 build (bge 11.3–15.5 s GPU vs leCore 15.8–50.5 s CPU): the §01 cost-to-first-answer win assumes no GPU is present.</p>
+  </section>
+
   <section data-el="section-451" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-452" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px">
-      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">06</span>
+      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">07</span>
       <h2 data-el="h2-454" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Scorecard on the counterclaims</h2>
     </div>
     <p data-el="p-455" style="margin:0 0 40px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Three people told us we were wrong about something. Read each against the actual claim: <strong data-el="strong-456" style="color:#f4f2ec; font-weight:600">much cheaper, and usable where the alternative cannot run at all</strong>. A confirmed counterclaim is only a defeat if it contradicts something we asserted — several of these are true <em data-el="em-457" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">and</em> were priced in from the start.</p>
@@ -589,7 +706,7 @@
             <td data-el="td-492" style="padding:16px 20px 16px 0; border-bottom:1px solid #16191f; color:#f4f2ec; line-height:1.5">Test adversarially, with near-matches</td>
             <td data-el="td-493" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#9aa0a8; font-family:'IBM Plex Mono',monospace; font-size:13px">Cotten</td>
             <td data-el="td-494" style="padding:16px 20px; border-bottom:1px solid #16191f; color:#ff9c7d; font-family:'IBM Plex Mono',monospace; font-size:13px; line-height:1.5">CONFIRMED at k=8 — P@1 1.00 → 0.19 at two decoys</td>
-            <td data-el="td-495" style="padding:16px 0 16px 20px; border-bottom:1px solid #16191f; color:#b9bcc2; line-height:1.5"><strong data-el="strong-496" style="color:#ff7a55; font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em">YES</strong>, briefly — fixed by raising k. R@24 = 1.00 at 25 decoys.</td>
+            <td data-el="td-495" style="padding:16px 0 16px 20px; border-bottom:1px solid #16191f; color:#b9bcc2; line-height:1.5"><strong data-el="strong-496" style="color:#ff7a55; font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em">YES</strong>, briefly — fixed by raising k. R@24 = 1.00 at 25 decoys; holds on real BEIR corpora at crossover k ≤ 64 (§06).</td>
           </tr>
           <tr data-el="tr-497">
             <td data-el="td-498" style="padding:16px 20px 16px 0; border-bottom:1px solid #16191f; color:#f4f2ec; line-height:1.5">You are ignoring leCore</td>
@@ -625,24 +742,24 @@
           <p data-el="p-522" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">24/24 answered at 1M–5M where the control returns UNRUNNABLE at every tier.</p>
         </div>
       </div>
-      <p data-el="p-523" style="margin:28px 0 0; padding-top:22px; border-top:1px solid #1e2216; font-size:16px; line-height:1.7; color:#9aa0a8; max-width:88ch; text-wrap:pretty">The adversarial bench is the one that genuinely landed, and only at the shipped <code data-el="code-524" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k=8</code>: a config bug, not an architecture defeat — with the caveat that we have not measured how confusability scales with corpus size.</p>
+      <p data-el="p-523" style="margin:28px 0 0; padding-top:22px; border-top:1px solid #1e2216; font-size:16px; line-height:1.7; color:#9aa0a8; max-width:88ch; text-wrap:pretty">The adversarial bench is the one that genuinely landed, and only at the shipped <code data-el="code-524" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k=8</code>: a config bug, not an architecture defeat. The real-corpora shotgun (§06) then confirmed the recovery lever on BEIR data at k ≤ 64 — with the caveat that corpus-size scaling beyond ~8.7k docs is still unmeasured.</p>
     </div>
   </section>
 
   
   <section data-el="section-525" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-526" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:40px">
-      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">07</span>
+      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">08</span>
       <h2 data-el="h2-528" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Not built yet</h2>
     </div>
     <div data-el="div-529" style="display:flex; flex-direction:column; gap:1px; background:#1e222a; border:1px solid #1e222a">
       <div data-el="div-530" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
-        <div data-el="div-531" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#ff7a55; line-height:1.5">Real semantic near-matches</div>
-        <p data-el="p-532" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">The §5 decoys are templated strings. Real corpora contain genuinely topically-adjacent passages, which may be harder than anything we synthesised — so whether the recall-recovers-with-k relationship survives on real data is <strong data-el="strong-533" style="color:#f4f2ec; font-weight:600">unmeasured</strong>. This is the one that could still break the cost/recall tradeoff.</p>
+        <div data-el="div-531" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#ff7a55; line-height:1.5">Crossover k at 100k+ docs</div>
+        <p data-el="p-532" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">§06 retired the templated-decoy caveat: on real BEIR corpora, recall recovers within k ≤ 64. But those corpora top out at 8,674 documents. Whether crossover k grows with corpus size — 100k docs, millions — is <strong data-el="strong-533" style="color:#f4f2ec; font-weight:600">unmeasured</strong>, and it is still the thing that could break the cost/recall tradeoff.</p>
       </div>
       <div data-el="div-534" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
         <div data-el="div-535" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#ff7a55; line-height:1.5">Does a bigger k eat the cost win?</div>
-        <p data-el="p-536" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">Raising <code data-el="code-537" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#d8ff4f">top_k</code> multiplies retrieved tokens. We show 8× k still leaves 12.3× headroom, but that is a single corpus size and the <strong data-el="strong-538" style="color:#f4f2ec; font-weight:600">crossover point is unmeasured</strong>. At what corpus size and confusability does the shotgun stop being cheaper than sending the context?</p>
+        <p data-el="p-536" style="margin:0; font-size:16px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">§06 prices a single query: matching bge's hit@10 costs ~9.7k–17.9k retrieved tokens against corpora of ~0.8M–1.9M tokens — far cheaper than sending the corpus. What is <strong data-el="strong-538" style="color:#f4f2ec; font-weight:600">unmeasured is amortisation</strong>: leCore pays 3.2–6.4× tokens on <em data-el="em-538b" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">every</em> query, the embedder pays its index once. At what query volume does bge become the cheaper system end to end?</p>
       </div>
       <div data-el="div-539" style="background:#0e1014; padding:28px 30px; display:grid; grid-template-columns:minmax(0,0.72fr) minmax(0,2fr); gap:36px; align-items:start">
         <div data-el="div-540" style="font-family:'IBM Plex Mono',monospace; font-size:15px; color:#9aa0a8; line-height:1.5">Long-context NIAH on the 303M pair</div>

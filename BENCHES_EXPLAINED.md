@@ -239,8 +239,9 @@ context at a cost the alternative cannot match.
 **The honest limit.** This is a scaling relationship, not a free lunch: token
 cost grows with the number of *confusable* passages. That is a property of the
 query, not of corpus size — but whether confusability grows with corpus size is
-**not measured here**, and it is the thing that would break this. That is the
-next bench, not a reranker.
+**not measured here**, and it is the thing that would break this. That bench
+has since run on real corpora — §11 below: recall recovers within k ≤ 64 on all
+three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open.
 
 **What changed.** Production defaulted to `top_k=8` and hard-capped at 32 —
 both too low; the cap alone foreclosed the 100-decoy case. Fixed and deployed
@@ -250,13 +251,61 @@ with a 48-doc recall at `top_k=64`). Still open: the zoo backend passes its own
 
 ---
 
+## 11. Shotgun on real corpora — BEIR crossover · **DONE**
+
+**ELI5.** Last time we hid fake look-alike sentences that we wrote ourselves.
+This time we used three real libraries where lots of pages genuinely sound
+alike, and asked: if our robot is allowed to bring back a bigger pile of pages,
+does the right page end up in the pile? Yes — the pile just has to be a few
+times bigger than the fancy robot's pile.
+
+**ELI18.** §10b showed recall recovers with k against *templated* decoys, which
+left an honest caveat: unmeasured on real corpora. So: three BEIR corpora with
+real judged queries (SciFact, NFCorpus, ArguAna), leCore BM25 against
+GPU-embedded baselines (bge-base, e5-large, MiniLM, plus bge-HNSW) in the same
+harness, hit@k swept k = 1 → 200. The question is the **crossover**: at what k
+does leCore's hit@k reach what bge-base delivers at k=10?
+
+**ELI-Vitalik.** The claim under test is the cost/recall tradeoff, not ranking
+quality. Real topically-confusable corpora are the case the templated bench
+could not speak to — and they land at *gentler* k than the worst-case decoys
+(crossover 32–64, vs k ≈ number of competing passages up to 100 in §10b). The
+sellable number is cost-per-hit without a GPU or an embedding pass, priced in
+retrieved tokens — the axis we are cheap on.
+
+**Numbers** (clean Vast RTX 4090, load avg 1.5; GPU embedding for baselines).
+```
+corpus     docs/queries   bge hit@10   leCore hit@10   crossover k   leCore hit@k   token cost
+SciFact    5,183 / 300        0.883         0.820          k=64          0.893      6.4× · ~17,857 tok/q
+NFCorpus   3,633 / 323        0.746         0.681          k=32          0.755      3.2× · ~9,725 tok/q
+ArguAna    8,674 / 1,401      0.884         0.685          k=48          0.894      4.8× · ~10,431 tok/q
+```
+
+**The honesty guard.** Raising k helps the embedders too: give bge-base the
+same k=64 and it scores **0.950 / 0.854 / 0.991** on the three corpora. This
+bench does not show parity; it shows the recall-recovery lever survives real
+corpora and what it costs — 3.2–6.4× tokens to match bge's k=10. The sellable
+number is cost-per-hit, never "we catch up."
+
+**More fine print I own.** bge-HNSW matched exact flat search on every corpus
+(identical on SciFact and ArguAna, within 0.007 hit on NFCorpus) — no ANN
+recall loss to exploit at these sizes. And on this box the embedders' *index
+build* was as fast or faster than our BM25 build (bge 11.3–15.5 s on GPU vs
+leCore 15.8–50.5 s on CPU): the §4 cost-to-first-answer win assumes no GPU.
+
+**Prod fit.** Production default is `top_k=16`, cap 128 (shipped 2026-08-14).
+Every crossover k measured here (32–64) sits inside the cap; the old cap of 32
+would have foreclosed SciFact's k=64 outright.
+
+---
+
 ## NOT BUILT
 
-### 11. LM NIAH on the 303M pair
+### 12. LM NIAH on the 303M pair
 Script written, not run. Tests length robustness of the *operator* now that both
 arms have RoPE — the confound the POSTMORTEM flagged.
 
-### 12. Latency reconciliation with Cotten
+### 13. Latency reconciliation with Cotten
 He measures 518 ms, we measure 0.2–4.9 ms. A 100× gap is too large to leave as
 "we disagree." Our hypothesis: he timed the deployed sidecar (HTTP hop + the
 dense VSA encoder now shown to be dead weight), not leCore's BM25. Unverified.
@@ -277,7 +326,7 @@ something we asserted.
 | Shaw: compare against HNSW, not flat | **CONFIRMED** — HNSW is sub-linear | **No.** HNSW fixes query time, not the O(corpus) embed we skip |
 | Shaw: embeddings = quality, ANN = performance | **CONFIRMED** — exactly that split | **No.** We compete on the third axis, cost |
 | Cotten: leCore recall below FAISS | **CONFIRMED** — dense arm 0.416 | **No** — and we deleted that arm |
-| Cotten: test adversarially | **CONFIRMED at k=8** — P@1 1.00 → 0.19 at two decoys | **Yes, briefly** — fixed by raising k; R@24 = 1.00 at 25 decoys |
+| Cotten: test adversarially | **CONFIRMED at k=8** — P@1 1.00 → 0.19 at two decoys | **Yes, briefly** — fixed by raising k; R@24 = 1.00 at 25 decoys; holds on real BEIR corpora at crossover k ≤ 64 (§11) |
 | Moose: you're ignoring leCore | **CONFIRMED twice** — chunker and encoder hand-rolled | **Process, not product** — both now use leCore |
 | Cotten: 518 ms per query | **NOT REPRODUCED** — 100× gap | Unresolved |
 | implied: embeddings win everywhere | **REFUTED on cost** — 13.32s vs 182.90s TTFA | **This is the pitch** |
@@ -291,5 +340,7 @@ something we asserted.
    UNRUNNABLE at every tier.
 
 The adversarial bench is the one that genuinely landed, and only at the shipped
-`top_k=8`; the finding is a **config bug, not an architecture defeat** — with the
-caveat above that we have not measured how confusability scales with corpus size.
+`top_k=8`; the finding is a **config bug, not an architecture defeat**. The
+real-corpora shotgun (§11) then confirmed the recovery lever on BEIR data at
+k ≤ 64 — with the caveat that corpus-size scaling beyond ~8.7k docs is still
+unmeasured.
