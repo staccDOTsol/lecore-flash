@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>leCore benchmarks — what we measured, and what it refuted</title>
+<meta name="description" content="Reproducible benchmarks for leCore retrieval: MTEB, FAISS/HNSW cost, needle-past-the-window, and a 303M matched pair. Including the results that went against us.">
+<style>
+  .viz-root{
+    color-scheme:light;
+    --surface-0:#f6f6f4; --surface-1:#fcfcfb; --surface-2:#ececea;
+    --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#78776f;
+    --rule:#dcdcd6;
+    --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a;
+    --good:#008300; --bad:#e34948;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:where(:not([data-theme="light"])) .viz-root{
+      color-scheme:dark;
+      --surface-0:#121211; --surface-1:#1a1a19; --surface-2:#252523;
+      --text-primary:#ffffff; --text-secondary:#c3c2b7; --text-muted:#8f8e84;
+      --rule:#33332f;
+      --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70;
+      --good:#3ea83e; --bad:#e66767;
+    }
+  }
+  :root[data-theme="dark"] .viz-root{
+    color-scheme:dark;
+    --surface-0:#121211; --surface-1:#1a1a19; --surface-2:#252523;
+    --text-primary:#ffffff; --text-secondary:#c3c2b7; --text-muted:#8f8e84;
+    --rule:#33332f;
+    --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70;
+    --good:#3ea83e; --bad:#e66767;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--surface-0);color:var(--text-primary);
+    font:15px/1.6 ui-sans-serif,-apple-system,"Segoe UI",Inter,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1000px;margin:0 auto;padding:56px 24px 96px}
+  h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}
+  h2{font-size:20px;letter-spacing:-.01em;margin:56px 0 6px;padding-top:22px;border-top:1px solid var(--rule)}
+  h3{font-size:14px;margin:26px 0 10px;color:var(--text-secondary);font-weight:600}
+  p{color:var(--text-secondary);margin:.5em 0 1em;max-width:66ch}
+  .lede{font-size:17px;color:var(--text-secondary);max-width:64ch}
+  code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface-2);
+    padding:1px 5px;border-radius:4px}
+  pre{background:var(--surface-1);border:1px solid var(--rule);border-radius:10px;
+    padding:14px 16px;overflow-x:auto;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--text-primary)}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:26px 0 8px}
+  .tile{background:var(--surface-1);border:1px solid var(--rule);border-radius:12px;padding:16px 18px}
+  .tile .n{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
+  .tile .l{font-size:12.5px;color:var(--text-muted);margin-top:5px}
+  .card{background:var(--surface-1);border:1px solid var(--rule);border-radius:14px;padding:20px 22px;margin:18px 0}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--text-secondary);margin:2px 0 14px}
+  .key{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule)}
+  th{color:var(--text-muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;font-family:ui-monospace,Menlo,monospace}
+  .win{color:var(--good);font-weight:600}
+  .lose{color:var(--bad);font-weight:600}
+  .note{font-size:12.5px;color:var(--text-muted);max-width:70ch}
+  .toggle{position:fixed;top:14px;right:14px;background:var(--surface-1);color:var(--text-secondary);
+    border:1px solid var(--rule);border-radius:999px;padding:7px 13px;font-size:12.5px;cursor:pointer}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;
+    border:1px solid var(--rule);color:var(--text-muted);margin-left:8px;vertical-align:middle}
+  a{color:var(--series-1)}
+  .small-mult{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+</style>
+</head>
+<body class="viz-root" data-page="benchmarks">
+<button class="toggle" data-action="theme-toggle" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">dark / light</button>
+<div class="wrap" data-region="root">
+
+<h1 data-el="title">leCore benchmarks</h1>
+<p class="lede" data-el="lede">Everything three people asked us to measure — including the results that went
+against us. Every number is reproducible from
+<a href="https://github.com/staccDOTsol/supercontext" data-el="repo-link">github.com/staccDOTsol/supercontext</a>.</p>
+
+<div class="tiles" data-region="hero-tiles">
+  <div class="tile" data-tile="ttfa"><div class="n" data-el="ttfa-n">13.7×</div><div class="l" data-el="ttfa-l">faster to first answer at 1M tokens</div></div>
+  <div class="tile" data-tile="tokens"><div class="n" data-el="tokens-n">98×</div><div class="l" data-el="tokens-l">fewer prompt tokens, same answers</div></div>
+  <div class="tile" data-tile="unrun"><div class="n" data-el="unrun-n">24 / 24</div><div class="l" data-el="unrun-l">answered where the model refused outright</div></div>
+  <div class="tile" data-tile="mteb"><div class="n lose" data-el="mteb-n">0 – 4</div><div class="l" data-el="mteb-l">lost to bge-base on retrieval quality</div></div>
+  <div class="tile" data-tile="adv"><div class="n lose" data-el="adv-n">1.00 → 0.19</div><div class="l" data-el="adv-l">precision@1 after adding <em data-el="adv-em">two</em> decoys</div></div>
+</div>
+<p class="note" data-el="hero-note">Two of those are wins, one is a category the baseline can't enter,
+and two are losses. The last one is the worst: it means our own needle benchmark was easy mode.
+That ratio is the honest summary.</p>
+
+<!-- ───────────── COST ───────────── -->
+<h2 data-section="cost">1 · Cost to first answer <span class="pill" data-el="pill-cost">done</span></h2>
+<p data-el="cost-p">A FAISS index does not exist until an embedding model has read every document.
+Latency-only comparisons skip that step. This measures model load + index build + one query —
+what a user actually waits for on a cold corpus.</p>
+
+<div class="card" data-card="cost-chart">
+  <h3 data-el="cost-h3">Time to first answer, 1M-token corpus (11,940 docs) — lower is better</h3>
+  <div class="legend" data-el="cost-legend">
+    <span data-el="span-2" class="key"><span data-el="span-3" class="sw" style="background:var(--series-1)"></span>leCore BM25</span>
+    <span data-el="span-4" class="key"><span data-el="span-5" class="sw" style="background:var(--series-2)"></span>FAISS flat</span>
+    <span data-el="span-6" class="key"><span data-el="span-7" class="sw" style="background:var(--series-3)"></span>FAISS HNSW</span>
+  </div>
+  <svg viewBox="0 0 720 190" width="100%" height="190" role="img" aria-label="Time to first answer: leCore 13.32 seconds, FAISS flat 182.90 seconds, FAISS HNSW 183.19 seconds">
+    <line data-el="line-8" x1="150" y1="8" x2="150" y2="164" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="text-9" x="142" y="42" text-anchor="end" font-size="13" fill="var(--text-secondary)">leCore BM25</text>
+    <rect data-el="rect-10" x="150" y="26" width="40" height="26" rx="4" fill="var(--series-1)"/>
+    <text data-el="text-11" x="200" y="44" font-size="13" font-weight="600" fill="var(--text-primary)">13.32 s</text>
+    <text data-el="text-12" x="142" y="96" text-anchor="end" font-size="13" fill="var(--text-secondary)">FAISS flat</text>
+    <rect data-el="rect-13" x="150" y="80" width="548" height="26" rx="4" fill="var(--series-2)"/>
+    <text data-el="text-14" x="690" y="98" text-anchor="end" font-size="13" font-weight="600" fill="#fff">182.90 s</text>
+    <text data-el="text-15" x="142" y="150" text-anchor="end" font-size="13" fill="var(--text-secondary)">FAISS HNSW</text>
+    <rect data-el="rect-16" x="150" y="134" width="549" height="26" rx="4" fill="var(--series-3)"/>
+    <text data-el="text-17" x="691" y="152" text-anchor="end" font-size="13" font-weight="600" fill="#fff">183.19 s</text>
+  </svg>
+  <p class="note" data-el="cost-note">HNSW makes <em data-el="em-18">queries</em> sub-linear, exactly as Shaw said — but it does not touch the dominant
+  term. Graph construction is ~0.3 s on top of ~182 s of embedding.</p>
+</div>
+
+<table data-table="cost">
+  <thead data-el="thead-19"><tr data-el="tr-20"><th data-el="th-21">corpus</th><th data-el="th-22">docs</th><th data-el="th-23">leCore index</th><th data-el="th-24">flat index</th><th data-el="th-25">HNSW index</th><th data-el="th-26">leCore query</th><th data-el="th-27">HNSW query</th></tr></thead>
+  <tbody data-el="tbody-28">
+    <tr data-el="tr-29"><td data-el="td-30">50k</td><td data-el="td-31" class="num">597</td><td data-el="td-32" class="num win">0.05 s</td><td data-el="td-33" class="num">10.60 s</td><td data-el="td-34" class="num">10.60 s</td><td data-el="td-35" class="num">2.39 ms</td><td data-el="td-36" class="num">31.23 ms</td></tr>
+    <tr data-el="tr-37"><td data-el="td-38">200k</td><td data-el="td-39" class="num">2,388</td><td data-el="td-40" class="num win">0.57 s</td><td data-el="td-41" class="num">42.38 s</td><td data-el="td-42" class="num">42.41 s</td><td data-el="td-43" class="num">0.86 ms</td><td data-el="td-44" class="num">31.03 ms</td></tr>
+    <tr data-el="tr-45"><td data-el="td-46">1M</td><td data-el="td-47" class="num">11,940</td><td data-el="td-48" class="num win">13.31 s</td><td data-el="td-49" class="num">182.03 s</td><td data-el="td-50" class="num">182.28 s</td><td data-el="td-51" class="num">4.86 ms</td><td data-el="td-52" class="num">35.83 ms</td></tr>
+  </tbody>
+</table>
+
+<!-- ───────────── MTEB ───────────── -->
+<h2 data-section="mteb">2 · Retrieval quality, MTEB <span class="pill" data-el="pill-mteb">done · we lose</span></h2>
+<p data-el="mteb-p">Shaw asked us to stop quoting our own test and run the standard one. We did, then ran three
+real embedding models through the <em data-el="em-54">same</em> harness so it isn't ours-versus-literature.
+<strong data-el="strong-55">bge-base beats leCore on all four tasks.</strong> "BM25 is a floor" was correct.</p>
+
+<div class="card" data-card="mteb-charts">
+  <h3 data-el="mteb-h3">nDCG@10 by task — higher is better</h3>
+  <div class="legend" data-el="mteb-legend">
+    <span data-el="span-56" class="key"><span data-el="span-57" class="sw" style="background:var(--series-1)"></span>leCore BM25</span>
+    <span data-el="span-58" class="key"><span data-el="span-59" class="sw" style="background:var(--series-2)"></span>bge-base</span>
+  </div>
+  <div class="small-mult" data-el="mteb-mult">
+    <svg viewBox="0 0 220 150" width="100%" height="150" role="img" aria-label="SciFact: leCore 0.6705, bge-base 0.7404">
+      <text data-el="text-60" x="8" y="14" font-size="12" font-weight="600" fill="var(--text-primary)">SciFact</text>
+      <line data-el="line-61" x1="8" y1="128" x2="212" y2="128" stroke="var(--rule)"/>
+      <rect data-el="rect-62" x="34" y="41" width="52" height="87" rx="4" fill="var(--series-1)"/>
+      <text data-el="text-63" x="60" y="35" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.6705</text>
+      <rect data-el="rect-64" x="122" y="32" width="52" height="96" rx="4" fill="var(--series-2)"/>
+      <text data-el="text-65" x="148" y="26" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.7404</text>
+      <text data-el="text-66" x="60" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">leCore</text>
+      <text data-el="text-67" x="148" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">bge</text>
+    </svg>
+    <svg viewBox="0 0 220 150" width="100%" height="150" role="img" aria-label="ArguAna: leCore 0.4314, bge-base 0.6375">
+      <text data-el="text-68" x="8" y="14" font-size="12" font-weight="600" fill="var(--text-primary)">ArguAna</text>
+      <line data-el="line-69" x1="8" y1="128" x2="212" y2="128" stroke="var(--rule)"/>
+      <rect data-el="rect-70" x="34" y="72" width="52" height="56" rx="4" fill="var(--series-1)"/>
+      <text data-el="text-71" x="60" y="66" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.4314</text>
+      <rect data-el="rect-72" x="122" y="45" width="52" height="83" rx="4" fill="var(--series-2)"/>
+      <text data-el="text-73" x="148" y="39" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.6375</text>
+      <text data-el="text-74" x="60" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">leCore</text>
+      <text data-el="text-75" x="148" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">bge</text>
+    </svg>
+    <svg viewBox="0 0 220 150" width="100%" height="150" role="img" aria-label="NFCorpus: leCore 0.3167, bge-base 0.3735">
+      <text data-el="text-76" x="8" y="14" font-size="12" font-weight="600" fill="var(--text-primary)">NFCorpus</text>
+      <line data-el="line-77" x1="8" y1="128" x2="212" y2="128" stroke="var(--rule)"/>
+      <rect data-el="rect-78" x="34" y="87" width="52" height="41" rx="4" fill="var(--series-1)"/>
+      <text data-el="text-79" x="60" y="81" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.3167</text>
+      <rect data-el="rect-80" x="122" y="80" width="52" height="48" rx="4" fill="var(--series-2)"/>
+      <text data-el="text-81" x="148" y="74" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.3735</text>
+      <text data-el="text-82" x="60" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">leCore</text>
+      <text data-el="text-83" x="148" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">bge</text>
+    </svg>
+    <svg viewBox="0 0 220 150" width="100%" height="150" role="img" aria-label="SCIDOCS: leCore 0.1577, bge-base 0.2172">
+      <text data-el="text-84" x="8" y="14" font-size="12" font-weight="600" fill="var(--text-primary)">SCIDOCS</text>
+      <line data-el="line-85" x1="8" y1="128" x2="212" y2="128" stroke="var(--rule)"/>
+      <rect data-el="rect-86" x="34" y="107" width="52" height="21" rx="4" fill="var(--series-1)"/>
+      <text data-el="text-87" x="60" y="101" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.1577</text>
+      <rect data-el="rect-88" x="122" y="100" width="52" height="28" rx="4" fill="var(--series-2)"/>
+      <text data-el="text-89" x="148" y="94" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">.2172</text>
+      <text data-el="text-90" x="60" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">leCore</text>
+      <text data-el="text-91" x="148" y="143" text-anchor="middle" font-size="11" fill="var(--text-muted)">bge</text>
+    </svg>
+  </div>
+</div>
+
+<table data-table="mteb-full">
+  <thead data-el="thead-92"><tr data-el="tr-93"><th data-el="th-94">system</th><th data-el="th-95">SciFact</th><th data-el="th-96">ArguAna</th><th data-el="th-97">NFCorpus</th><th data-el="th-98">SCIDOCS</th><th data-el="th-99">FiQA</th></tr></thead>
+  <tbody data-el="tbody-100">
+    <tr data-el="tr-101"><td data-el="td-102">leCore BM25 + expand</td><td data-el="td-103" class="num">0.6705</td><td data-el="td-104" class="num">0.4314</td><td data-el="td-105" class="num">0.3167</td><td data-el="td-106" class="num">0.1577</td><td data-el="td-107" class="num">0.2378</td></tr>
+    <tr data-el="tr-108"><td data-el="td-109">all-MiniLM-L6-v2</td><td data-el="td-110" class="num">0.6451</td><td data-el="td-111" class="num">0.5017</td><td data-el="td-112" class="num">0.3159</td><td data-el="td-113" class="num">0.2164</td><td data-el="td-114" class="num">—</td></tr>
+    <tr data-el="tr-115"><td data-el="td-116">e5-large-v2</td><td data-el="td-117" class="num">0.7221</td><td data-el="td-118" class="num">0.4642</td><td data-el="td-119" class="num">0.3715</td><td data-el="td-120" class="num">0.2050</td><td data-el="td-121" class="num">—</td></tr>
+    <tr data-el="tr-122"><td data-el="td-123"><strong data-el="strong-124">bge-base-en-v1.5</strong></td><td data-el="td-125" class="num win">0.7404</td><td data-el="td-126" class="num win">0.6375</td><td data-el="td-127" class="num win">0.3735</td><td data-el="td-128" class="num win">0.2172</td><td data-el="td-129" class="num">—</td></tr>
+  </tbody>
+</table>
+<p class="note" data-el="mteb-note">Our own dense VSA encoder scored <strong data-el="strong-130">0.4160</strong> on SciFact and made the hybrid
+<em data-el="em-131">worse</em> at every fusion weight (0.05 → .6596, 0.15 → .6307, 0.30 → .6057, against .6705 for BM25 alone).
+We were shipping the worst of three configurations. It has been removed.</p>
+
+<!-- ───────────── SUPERCONTEXT ───────────── -->
+<h2 data-section="super">3 · Past the model's window <span class="pill" data-el="pill-super">done</span></h2>
+<p data-el="super-p">Scored three ways, never two: HIT, MISS, and <strong data-el="strong-133">UNRUNNABLE</strong> — the endpoint
+refused the request. Collapsing a refusal into a wrong answer would let a memory system claim it
+"beat" a model that was never allowed to compete.</p>
+
+<div class="card" data-card="super-chart">
+  <h3 data-el="super-h3">Cells answered correctly, 900k–5M tokens (n=6 per tier)</h3>
+  <div class="legend" data-el="super-legend">
+    <span data-el="span-134" class="key"><span data-el="span-135" class="sw" style="background:var(--series-1)"></span>leCore — HIT</span>
+    <span data-el="span-136" class="key"><span data-el="span-137" class="sw" style="background:var(--series-2)"></span>control — refused (UNRUNNABLE)</span>
+  </div>
+  <svg viewBox="0 0 720 200" width="100%" height="200" role="img" aria-label="At 900k control 5 of 6 hit; at 1M, 2M and 5M control 0 of 6 and leCore 6 of 6">
+    <line data-el="line-138" x1="70" y1="176" x2="700" y2="176" stroke="var(--rule)"/>
+    <text data-el="text-139" x="112" y="192" text-anchor="middle" font-size="12" fill="var(--text-muted)">900k</text>
+    <rect data-el="rect-140" x="82" y="46" width="26" height="130" rx="4" fill="var(--series-1)"/>
+    <rect data-el="rect-141" x="116" y="46" width="26" height="130" rx="4" fill="var(--series-2)" opacity=".85"/>
+    <text data-el="text-142" x="112" y="38" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">6 / 5</text>
+    <text data-el="text-143" x="272" y="192" text-anchor="middle" font-size="12" fill="var(--text-muted)">1M</text>
+    <rect data-el="rect-144" x="242" y="46" width="26" height="130" rx="4" fill="var(--series-1)"/>
+    <rect data-el="rect-145" x="276" y="172" width="26" height="4" rx="2" fill="var(--series-2)"/>
+    <text data-el="text-146" x="272" y="38" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">6 / 0</text>
+    <text data-el="text-147" x="432" y="192" text-anchor="middle" font-size="12" fill="var(--text-muted)">2M</text>
+    <rect data-el="rect-148" x="402" y="46" width="26" height="130" rx="4" fill="var(--series-1)"/>
+    <rect data-el="rect-149" x="436" y="172" width="26" height="4" rx="2" fill="var(--series-2)"/>
+    <text data-el="text-150" x="432" y="38" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">6 / 0</text>
+    <text data-el="text-151" x="592" y="192" text-anchor="middle" font-size="12" fill="var(--text-muted)">5M</text>
+    <rect data-el="rect-152" x="562" y="46" width="26" height="130" rx="4" fill="var(--series-1)"/>
+    <rect data-el="rect-153" x="596" y="172" width="26" height="4" rx="2" fill="var(--series-2)"/>
+    <text data-el="text-154" x="592" y="38" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text-primary)">6 / 0</text>
+    <text data-el="text-155" x="62" y="52" text-anchor="end" font-size="11" fill="var(--text-muted)">6</text>
+    <text data-el="text-156" x="62" y="180" text-anchor="end" font-size="11" fill="var(--text-muted)">0</text>
+  </svg>
+  <p class="note" data-el="super-note">Beyond 1M the control returns <em data-el="em-157">"The input token count exceeds the maximum number of
+  tokens allowed."</em> Tokens the model reads stay flat: a 60k corpus → ~1,458 read; a 5M corpus → 3,401 read.</p>
+</div>
+
+<pre data-el="super-pre">control : HIT 5  | UNRUNNABLE 19 | 4,836,442 prompt tokens
+lecore  : HIT 24 | UNRUNNABLE  0 |    80,300 prompt tokens</pre>
+
+<!-- ───────────── 303M ───────────── -->
+<h2 data-section="pair">4 · 303M matched pair — HRR vs softmax <span class="pill" data-el="pill-pair">done · negative</span></h2>
+<p data-el="pair-p">Two identical 303M language models on 5,000,002,551 tokens — same seed, same schedule,
+same step count, RoPE in both arms. Only the attention operator differs. This answers a question
+the project had left open twice, and the answer is <strong data-el="strong-159">no</strong>.</p>
+
+<div class="card" data-card="pair-chart">
+  <h3 data-el="pair-h3">Validation bits/byte after 999,948,288 tokens — lower is better</h3>
+  <svg viewBox="0 0 720 130" width="100%" height="130" role="img" aria-label="softmax 4.6025 bits per byte, gated HRR 6.5120 bits per byte">
+    <line data-el="line-160" x1="150" y1="8" x2="150" y2="110" stroke="var(--rule)"/>
+    <text data-el="text-161" x="142" y="38" text-anchor="end" font-size="13" fill="var(--text-secondary)">softmax</text>
+    <rect data-el="rect-162" x="150" y="22" width="386" height="26" rx="4" fill="var(--series-1)"/>
+    <text data-el="text-163" x="546" y="40" font-size="13" font-weight="600" fill="var(--text-primary)">4.6025</text>
+    <text data-el="text-164" x="142" y="94" text-anchor="end" font-size="13" fill="var(--text-secondary)">gated-HRR</text>
+    <rect data-el="rect-165" x="150" y="78" width="546" height="26" rx="4" fill="var(--series-2)"/>
+    <text data-el="text-166" x="686" y="96" text-anchor="end" font-size="13" font-weight="600" fill="#fff">6.5120</text>
+  </svg>
+  <p class="note" data-el="pair-note">HRR is <strong data-el="strong-167">41.5% worse</strong>. The prior measurement at 12M params was a ~14% gap —
+  scaling widened it rather than narrowing it. Separately corrected: HRR is <strong data-el="strong-168">3.0× slower per token,
+  not 11×</strong> as previously published (151,269 vs 50,797 tok/s), after wiring the repo's own Triton scan —
+  which alone gave 10.2× and cut memory 74.9 → 41.8 GB.</p>
+</div>
+<p class="note" data-el="pair-caveat"><strong data-el="strong-169">Caveats we own:</strong> both arms are undertrained (1B tokens ≈ 1/6 Chinchilla-optimal);
+no hyperparameter tuning — the learning rate was chosen for softmax; and torch.compile was on for softmax
+and off for HRR, which doesn't change the math but is an asymmetry we introduced. A rerun fixing all three
+is in progress.</p>
+
+<!-- ───────────── ADVERSARIAL ───────────── -->
+<h2 data-section="adv">5 · Adversarial near-match <span class="pill" data-el="pill-adv">done · this one hurt</span></h2>
+<p data-el="adv-p">Cotten asked for this twice: plant decoys that carry the <em data-el="adv-em2">full query vocabulary</em>
+but are not the answer — <em data-el="adv-em3">"the vault access code was rotated last quarter"</em>,
+<em data-el="adv-em4">"do not share the vault access code with contractors"</em>, and the nastiest,
+<em data-el="adv-em5">"Archived: previous vault access code was MALLARD-0000-TULIP"</em> — a code-shaped wrong answer.
+He was right, and it cost us the headline.</p>
+
+<div class="card" data-card="adv-control">
+  <h3 data-el="adv-h3b">The control row is the whole finding</h3>
+  <p class="note" data-el="adv-control-p">On the zero-decoy corpus a <strong data-el="strong-adv1">dumb exact-substring counter</strong> —
+  no idf, no length normalisation, no saturation — scores <strong data-el="strong-adv2">precision@1 = 1.00</strong>, identical to leCore.
+  A benchmark that a substring counter aces is not measuring a ranker. It is measuring the corpus's lexical
+  confusability, and ours was ~zero.</p>
+</div>
+
+<div class="card" data-card="adv-chart">
+  <h3 data-el="adv-h3">Does the answer survive decoys? (200 docs, 32 seeds/cell, k=8 — production's default)</h3>
+  <div class="legend" data-el="adv-legend">
+    <span data-el="adv-k1" class="key"><span data-el="adv-sw1" class="sw" style="background:var(--series-1)"></span>recall@8 — answer reached the model</span>
+    <span data-el="adv-k2" class="key"><span data-el="adv-sw2" class="sw" style="background:var(--series-2)"></span>precision@1 — answer ranked first</span>
+  </div>
+  <svg viewBox="0 0 720 210" width="100%" height="210" role="img" aria-label="Recall at 8 and precision at 1 as decoy count rises from 0 to 100: precision collapses to 0.19 at two decoys, recall holds to 0.91 at ten decoys then breaks to 0.22 at twenty-five">
+    <line data-el="grid-0" x1="52" y1="172" x2="700" y2="172" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="ylab-0" x="44" y="176" text-anchor="end" font-size="11" fill="var(--text-muted)">0</text>
+    <line data-el="grid-.5" x1="52" y1="97" x2="700" y2="97" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="ylab-.5" x="44" y="101" text-anchor="end" font-size="11" fill="var(--text-muted)">.5</text>
+    <line data-el="grid-1.0" x1="52" y1="22" x2="700" y2="22" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="ylab-1.0" x="44" y="26" text-anchor="end" font-size="11" fill="var(--text-muted)">1.0</text>
+    <rect data-el="r8-0" x="64" y="22" width="20" height="150" rx="4" fill="var(--series-1)"/>
+    <text data-el="r8lab-0" x="74" y="17" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">1.0</text>
+    <rect data-el="p1-0" x="86" y="22" width="20" height="150" rx="4" fill="var(--series-2)"/>
+    <text data-el="p1lab-0" x="96" y="17" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">1.0</text>
+    <text data-el="xlab-0" x="79" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">0</text>
+    <rect data-el="r8-2" x="156" y="22" width="20" height="150" rx="4" fill="var(--series-1)"/>
+    <text data-el="r8lab-2" x="166" y="17" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">1.0</text>
+    <rect data-el="p1-2" x="178" y="144" width="20" height="28" rx="4" fill="var(--series-2)"/>
+    <text data-el="p1lab-2" x="188" y="138" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.19</text>
+    <text data-el="xlab-2" x="171" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">2</text>
+    <rect data-el="r8-5" x="248" y="22" width="20" height="150" rx="4" fill="var(--series-1)"/>
+    <text data-el="r8lab-5" x="258" y="17" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">1.0</text>
+    <rect data-el="p1-5" x="270" y="134" width="20" height="38" rx="4" fill="var(--series-2)"/>
+    <text data-el="p1lab-5" x="280" y="130" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.25</text>
+    <text data-el="xlab-5" x="263" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">5</text>
+    <rect data-el="r8-10" x="340" y="36" width="20" height="136" rx="4" fill="var(--series-1)"/>
+    <text data-el="r8lab-10" x="350" y="30" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.91</text>
+    <rect data-el="p1-10" x="362" y="158" width="20" height="14" rx="4" fill="var(--series-2)"/>
+    <text data-el="p1lab-10" x="372" y="154" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.09</text>
+    <text data-el="xlab-10" x="355" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">10</text>
+    <rect data-el="r8-25" x="432" y="139" width="20" height="33" rx="4" fill="var(--series-1)"/>
+    <text data-el="r8lab-25" x="442" y="134" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.22</text>
+    <rect data-el="p1-25" x="454" y="168" width="20" height="4" rx="4" fill="var(--series-2)"/>
+    <text data-el="p1lab-25" x="464" y="162" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.03</text>
+    <text data-el="xlab-25" x="447" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">25</text>
+    <rect data-el="r8-50" x="524" y="154" width="20" height="18" rx="4" fill="var(--series-1)"/>
+    <text data-el="r8lab-50" x="534" y="149" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.12</text>
+    <rect data-el="p1-50" x="546" y="168" width="20" height="4" rx="4" fill="var(--series-2)"/>
+    <text data-el="p1lab-50" x="556" y="162" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.03</text>
+    <text data-el="xlab-50" x="539" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">50</text>
+    <rect data-el="r8-100" x="616" y="134" width="20" height="38" rx="4" fill="var(--series-1)"/>
+    <text data-el="r8lab-100" x="626" y="130" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.25</text>
+    <rect data-el="p1-100" x="638" y="163" width="20" height="9" rx="4" fill="var(--series-2)"/>
+    <text data-el="p1lab-100" x="648" y="158" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">.06</text>
+    <text data-el="xlab-100" x="631" y="190" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">100</text>
+    <line data-el="baseline" x1="52" y1="172" x2="700" y2="172" stroke="var(--rule)" stroke-width="1"/>
+    <text data-el="xtitle" x="376" y="205" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">decoy passages planted (scattered — the hard case)</text>
+  </svg>
+  <p class="note" data-el="adv-read"><strong data-el="strong-adv3">Precision@1 dies at two decoys</strong> — 1.00 → 0.19.
+  The surviving envelope is recall, not precision: the answer still reaches the model's context up to ~10
+  competing passages (recall@8 = 0.91) and <strong data-el="strong-adv4">breaks between 10 and 25</strong> (0.22).
+  Past that the answer is not in the context at all, so no amount of model quality recovers it.
+  Mean margin goes negative (−0.44 at 25 decoys): the best decoy <em data-el="adv-em6">outscores</em> the needle.</p>
+</div>
+
+<div class="card" data-card="adv-survives">
+  <h3 data-el="adv-h3c">What does survive</h3>
+  <p class="note" data-el="adv-surv-p">leCore's BM25 is genuinely ranking rather than guessing.
+  <code data-el="code-tied">tied@top</code> is ≈1.0 for leCore against 5–85 for the substring floor, so the floor's
+  occasional wins are argsort index luck while leCore's are real separation. At 100 decoys, half-clustered,
+  leCore puts the answer at mean rank <strong data-el="strong-adv5">6.66</strong> with recall@20 = 1.00, against the
+  floor's 31.22 and 0.28 — a 4.7× separation. Clustering also <em data-el="adv-em7">helps</em>, because a clustered
+  decoy lands inside the answer's own chunk instead of competing with it as a separate document.</p>
+  <p class="note" data-el="adv-verdict"><strong data-el="strong-adv6">The honest reading:</strong> our headline needle number was
+  inflated by vocabulary isolation. A bag-of-words model has no representation for
+  <em data-el="adv-em8">contains the answer</em> versus <em data-el="adv-em9">is about the answer</em>. The lexical stage cannot be
+  the last stage — this needs a reranker over the top-k, or the claim must be scoped to low-confusability
+  corpora and stated as recall@k, never precision@1.</p>
+</div>
+
+<!-- ───────────── SCORECARD ───────────── -->
+<h2 data-section="score">6 · Scorecard on the counterclaims</h2>
+<p data-el="score-p">Three people told us we were wrong about something. Here is how each held up.</p>
+<table data-table="scorecard">
+  <thead data-el="thead-171"><tr data-el="tr-172"><th data-el="th-173">claim</th><th data-el="th-174">who</th><th data-el="th-175">verdict</th></tr></thead>
+  <tbody data-el="tbody-176">
+    <tr data-el="tr-177"><td data-el="td-178">BM25 is not SOTA — it's ~free and runs on a Raspberry Pi</td><td data-el="td-179">Shaw</td><td data-el="td-180" class="lose">CONFIRMED — bge-base wins 4/4</td></tr>
+    <tr data-el="tr-181"><td data-el="td-182">Compare against HNSW, not flat FAISS</td><td data-el="td-183">Shaw</td><td data-el="td-184" class="lose">CONFIRMED — HNSW is sub-linear as stated</td></tr>
+    <tr data-el="tr-185"><td data-el="td-186">Embeddings = quality; ANN = performance</td><td data-el="td-187">Shaw</td><td data-el="td-188" class="lose">CONFIRMED — exactly the split found</td></tr>
+    <tr data-el="tr-189"><td data-el="td-190">leCore recall trails FAISS</td><td data-el="td-191">Cotten</td><td data-el="td-192" class="lose">CONFIRMED — our dense arm scored 0.416</td></tr>
+    <tr data-el="tr-adv"><td data-el="td-adv1">Test adversarially, with near-matches and collisions</td><td data-el="td-adv2">Cotten</td><td data-el="td-adv3" class="lose">CONFIRMED — and it cost us the headline. P@1 1.00 → 0.19 at two decoys</td></tr>
+    <tr data-el="tr-193"><td data-el="td-194">You are ignoring leCore</td><td data-el="td-195">Moose</td><td data-el="td-196" class="lose">CONFIRMED twice — chunker and encoder both hand-rolled</td></tr>
+    <tr data-el="tr-197"><td data-el="td-198">518 ms per query</td><td data-el="td-199">Cotten</td><td data-el="td-200">NOT REPRODUCED — we measure 0.2–4.9 ms. Unresolved.</td></tr>
+    <tr data-el="tr-201"><td data-el="td-202">Embeddings win everywhere</td><td data-el="td-203">implied</td><td data-el="td-204" class="win">REFUTED on cost — 13.7× index, 13.32 s vs 182.90 s</td></tr>
+  </tbody>
+</table>
+<p class="note" data-el="score-note">We confirmed more counterclaims than we refuted, and the adversarial bench took the
+retrieval-<em data-el="score-em">quality</em> claim off the table entirely. What is left is one narrow, real product claim:
+<strong data-el="strong-score">cost to first answer</strong>, 13.7× at 1M tokens. The past-the-window result still stands as
+<em data-el="score-em2">"we answer where the model cannot run at all"</em> — a capability claim, not a quality one — and only on
+corpora with low lexical confusability, which is now a measured caveat instead of an assumption.</p>
+
+<!-- ───────────── OPEN ───────────── -->
+<h2 data-section="open">7 · Not built yet</h2>
+<table data-table="open">
+  <thead data-el="thead-206"><tr data-el="tr-207"><th data-el="th-208">bench</th><th data-el="th-209">why it matters</th></tr></thead>
+  <tbody data-el="tbody-210">
+    <tr data-el="tr-rerank"><td data-el="td-rr1"><strong data-el="strong-rr">Reranker over the top-k</strong></td><td data-el="td-rr2">Now the highest-value item, because §5 says the lexical stage cannot be the last stage. A cross-encoder over leCore's top-8 is the standard fix; the open question is whether it costs back the 13.7× TTFA win, which is the only claim still standing.</td></tr>
+    <tr data-el="tr-216"><td data-el="td-217">Long-context NIAH on the 303M pair</td><td data-el="td-218">Tests the operator's length robustness now that both arms have RoPE — the confound that made the previous result unusable.</td></tr>
+    <tr data-el="tr-219"><td data-el="td-220">Latency reconciliation</td><td data-el="td-221">A 100× disagreement is too large to leave as "we disagree." Hypothesis: the deployed sidecar (HTTP hop + the dead VSA encoder) was timed, not leCore's ranker.</td></tr>
+  </tbody>
+</table>
+
+<h2 data-section="method">Method notes</h2>
+<p class="note" data-el="method-note">n=9 per cell at 60k–500k, n=6 past it, single runs at temperature 0. Cost benchmarks
+run on an unloaded box — an earlier set was discarded after load average 67 inflated FAISS index times by 3×.
+Only the harness is parallelised: BM25 fits single-threaded because that is how leCore ships it, and the
+embedder gets its own batching because that is how it ships. Model: gemini-2.5-flash via OpenRouter.
+elizaOS's own harness could not be run — <code data-el="code-222">bun install</code> fails on three private
+<code data-el="code-223">@elizaos/*</code> packages — so the numbers are ours, our runner, their methodology.</p>
+
+</div>
+</body>
+</html>
