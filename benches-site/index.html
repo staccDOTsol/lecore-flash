@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>leCore benchmarks — what we measured, and what it refuted</title>
-<meta name="description" content="Reproducible retrieval benchmarks for leCore: cost to first answer, MTEB, past-the-window, a 303M matched pair, the adversarial near-match test, and the real-corpora BEIR shotgun. Including the results that went against us.">
+<meta name="description" content="Reproducible retrieval benchmarks for leCore: cost to first answer, MTEB, past-the-window, a 303M matched pair, the adversarial near-match test, the real-corpora BEIR shotgun, and the zero-overlap semantic NIAH. Including the results that went against us.">
 <meta property="og:title" content="leCore benchmarks — what we measured, and what it refuted">
 <meta property="og:description" content="We are not trying to be better. The claim is much cheaper, and usable at context lengths where the alternative cannot run at all.">
 <meta name="theme-color" content="#0a0b0d">
@@ -24,7 +24,7 @@
   <div data-el="div-2" style="position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:14px 40px; background:rgba(10,11,13,0.86); backdrop-filter:blur(12px); border-bottom:1px solid #1c2027">
     <div data-el="div-3" style="display:flex; align-items:baseline; gap:12px">
       <span data-el="span-4" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#d8ff4f">leCore</span>
-      <span data-el="span-5" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#6d737c">benchmarks · 8 sections</span>
+      <span data-el="span-5" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:#6d737c">benchmarks · 9 sections</span>
     </div>
     <a data-el="a-6" href="https://github.com/staccDOTsol/supercontext" style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:#9aa0a8; border-bottom:1px solid #2a2f37">staccDOTsol/supercontext ↗</a>
   </div>
@@ -39,7 +39,7 @@
   </header>
 
   <section data-el="section-17" style="max-width:1180px; margin:0 auto; padding:0 40px 96px">
-    <div data-el="div-18" style="display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1px; background:#1c2027; border:1px solid #1c2027">
+    <div data-el="div-18" style="display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:1px; background:#1c2027; border:1px solid #1c2027">
       <div data-el="div-19" style="background:#0d0f12; padding:30px 24px 26px; display:flex; flex-direction:column; gap:10px">
         <div data-el="div-20" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#d8ff4f; line-height:1">13.7×</div>
         <div data-el="div-21" style="font-size:13px; line-height:1.45; color:#9aa0a8">faster to first answer at 1M tokens</div>
@@ -60,8 +60,12 @@
         <div data-el="div-32" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">k = 8</div>
         <div data-el="div-33" style="font-size:13px; line-height:1.45; color:#9aa0a8">the default we shipped dropped the answer under decoys — a config bug, since fixed</div>
       </div>
+      <div data-el="stat-j0" style="background:#0d0f12; padding:30px 24px 26px; display:flex; flex-direction:column; gap:10px">
+        <div data-el="stat-j0-num" style="font-family:'IBM Plex Mono',monospace; font-size:44px; font-weight:500; letter-spacing:-0.03em; color:#ff7a55; line-height:1">J = 0</div>
+        <div data-el="stat-j0-cap" style="font-size:13px; line-height:1.45; color:#9aa0a8">a question sharing zero vocabulary with its answer defeats the ranker — and more context does not help</div>
+      </div>
     </div>
-    <p data-el="p-34" style="margin:26px 0 0; max-width:74ch; font-size:16px; line-height:1.65; color:#9aa0a8; text-wrap:pretty">The first three are the pitch. The fourth is the trade we made on purpose and would make again — quality parity was never claimed. The fifth is the one real defect these benchmarks found — a settings value, not an architecture, and it has since been raised in production.</p>
+    <p data-el="p-34" style="margin:26px 0 0; max-width:74ch; font-size:16px; line-height:1.65; color:#9aa0a8; text-wrap:pretty">The first three are the pitch. The fourth is the trade we made on purpose and would make again — quality parity was never claimed. The fifth is the one real defect these benchmarks found — a settings value, not an architecture, since raised in production. The sixth is the measured limit of the whole recall-recovery story: leCore's ranker is lexical, and at exactly zero question–answer overlap no <code data-el="p-34-code" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">top_k</code> recovers it (§07).</p>
   </section>
 
   <section data-el="section-35" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
@@ -386,7 +390,54 @@
       <div data-el="div-315" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">caveats we own</div>
       <p data-el="p-316" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; max-width:84ch; text-wrap:pretty">Both arms are undertrained (1B tokens ≈ 1/6 Chinchilla-optimal); no hyperparameter tuning — the learning rate was chosen for softmax; and torch.compile was on for softmax and off for HRR, which doesn't change the math but is an asymmetry we introduced. A rerun fixing all three is in progress.</p>
     </div>
-    
+
+    <div data-el="ln-panel" style="margin-top:32px; border:1px solid #1e222a; background:#0e1014; padding:28px 30px">
+      <div data-el="ln-head" style="display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:14px">
+        <div data-el="ln-title" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#7d838c">Follow-up: LM NIAH on this pair — a minor negative result</div>
+        <span data-el="ln-badge" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#ff7a55; border:1px solid #ff7a55; padding:3px 8px">negative</span>
+      </div>
+      <p data-el="ln-intro" style="margin:0 0 22px; font-size:15px; line-height:1.7; color:#b9bcc2; max-width:88ch; text-wrap:pretty">Plant "The secret code is XXXX" at start/middle/end of filler and score the logit margin of the true code token against a random wrong one — &gt;0 means the needle won. 3 seeds per cell, both arms RoPE, training block 1024. Softmax retrieves inside its training length, decays at 2048, and is dead by 4096–8192. <strong data-el="ln-intro-strong" style="color:#f4f2ec; font-weight:600">HRR never localizes at any length.</strong> Its lone positive cells (+0.16 at 8192) are position-<em data-el="ln-intro-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#f4f2ec">insensitive</em> — near-identical at start, middle and end (0.159 / 0.159 / 0.151) — a uniform bias toward the answer token, not retrieval. At 8192 the honest read is both arms fail.</p>
+      <div data-el="ln-tablewrap" style="overflow-x:auto">
+        <table data-el="ln-table" style="width:100%; border-collapse:collapse; font-family:'IBM Plex Mono',monospace; font-size:13px">
+          <thead data-el="ln-thead">
+            <tr data-el="ln-thead-tr">
+              <th data-el="ln-th-ctx" style="text-align:left; padding:8px 16px 8px 0; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">context</th>
+              <th data-el="ln-th-sm" style="text-align:right; padding:8px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">softmax margin · start / mid / end</th>
+              <th data-el="ln-th-hrr" style="text-align:right; padding:8px 0 8px 16px; border-bottom:1px solid #2a2f37; color:#7d838c; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; font-size:11px">HRR margin · start / mid / end</th>
+            </tr>
+          </thead>
+          <tbody data-el="ln-tbody">
+            <tr data-el="ln-tr-512">
+              <td data-el="ln-td-512" style="padding:9px 16px 9px 0; border-bottom:1px solid #16191f; color:#f4f2ec">512</td>
+              <td data-el="ln-td-512-sm" style="padding:9px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">+4.84&nbsp;&nbsp;+4.82&nbsp;&nbsp;+5.79</td>
+              <td data-el="ln-td-512-hrr" style="padding:9px 0 9px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">−0.05&nbsp;&nbsp;−0.05&nbsp;&nbsp;+0.06</td>
+            </tr>
+            <tr data-el="ln-tr-1024">
+              <td data-el="ln-td-1024" style="padding:9px 16px 9px 0; border-bottom:1px solid #16191f; color:#f4f2ec">1024</td>
+              <td data-el="ln-td-1024-sm" style="padding:9px 16px; border-bottom:1px solid #16191f; color:#d8ff4f; text-align:right">+1.33&nbsp;&nbsp;+4.85&nbsp;&nbsp;+4.71</td>
+              <td data-el="ln-td-1024-hrr" style="padding:9px 0 9px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">−0.14&nbsp;&nbsp;−0.14&nbsp;&nbsp;−0.10</td>
+            </tr>
+            <tr data-el="ln-tr-2048">
+              <td data-el="ln-td-2048" style="padding:9px 16px 9px 0; border-bottom:1px solid #16191f; color:#f4f2ec">2048</td>
+              <td data-el="ln-td-2048-sm" style="padding:9px 16px; border-bottom:1px solid #16191f; color:#c6cad0; text-align:right">+0.13&nbsp;&nbsp;+1.72&nbsp;&nbsp;+0.47</td>
+              <td data-el="ln-td-2048-hrr" style="padding:9px 0 9px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">−0.28&nbsp;&nbsp;−0.28&nbsp;&nbsp;−0.28</td>
+            </tr>
+            <tr data-el="ln-tr-4096">
+              <td data-el="ln-td-4096" style="padding:9px 16px 9px 0; border-bottom:1px solid #16191f; color:#f4f2ec">4096</td>
+              <td data-el="ln-td-4096-sm" style="padding:9px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">+0.13&nbsp;&nbsp;+0.07&nbsp;&nbsp;+0.08</td>
+              <td data-el="ln-td-4096-hrr" style="padding:9px 0 9px 16px; border-bottom:1px solid #16191f; color:#ff9c7d; text-align:right">−0.59&nbsp;&nbsp;−0.59&nbsp;&nbsp;−0.60</td>
+            </tr>
+            <tr data-el="ln-tr-8192">
+              <td data-el="ln-td-8192" style="padding:9px 16px 9px 0; border-bottom:1px solid #16191f; color:#f4f2ec">8192</td>
+              <td data-el="ln-td-8192-sm" style="padding:9px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">−0.31&nbsp;&nbsp;−0.30&nbsp;&nbsp;−0.37</td>
+              <td data-el="ln-td-8192-hrr" style="padding:9px 0 9px 16px; border-bottom:1px solid #16191f; color:#9aa0a8; text-align:right">+0.16&nbsp;&nbsp;+0.16&nbsp;&nbsp;+0.15&nbsp;&nbsp;← bias, not retrieval</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p data-el="ln-caveat" style="margin:20px 0 0; padding-top:18px; border-top:1px solid #1e222a; font-size:15px; line-height:1.7; color:#c6cad0; max-width:88ch; text-wrap:pretty"><strong data-el="ln-caveat-strong" style="color:#ff7a55; font-weight:600">Mandatory caveat:</strong> the pair is not loss-matched — hrr val 4.5138 vs softmax 3.1902, 41.5% worse — so this confounds the operator with plain LM quality: a worse language model fails NIAH for reasons that have nothing to do with attention. A matched-loss rerun is in flight, and the caveats box above applies in full.</p>
+    </div>
+
   </section>
 
   <section data-el="section-317" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
@@ -514,7 +565,7 @@
     <div data-el="div-414" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-top:32px">
       <div data-el="div-415" style="border-top:2px solid #ff7a55; background:#12100f; padding:26px 30px">
         <div data-el="div-416" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">the honest limit</div>
-        <p data-el="p-417" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This is a scaling relationship, not a free lunch. Token cost grows with the number of <em data-el="em-418" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">confusable</em> passages — a property of the query rather than of corpus size, but whether confusability grows with corpus size is <strong data-el="strong-419" style="color:#f4f2ec; font-weight:600">not measured here</strong>, and it is the thing that would break this. That bench has since run on real corpora — §06: recall recovers within k ≤ 64 on all three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open.</p>
+        <p data-el="p-417" style="margin:0; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">This is a scaling relationship, not a free lunch. Token cost grows with the number of <em data-el="em-418" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:18px; color:#f4f2ec">confusable</em> passages — a property of the query rather than of corpus size, but whether confusability grows with corpus size is <strong data-el="strong-419" style="color:#f4f2ec; font-weight:600">not measured here</strong>, and it is the thing that would break this. That bench has since run on real corpora — §06: recall recovers within k ≤ 64 on all three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open. And §07 now marks the lever's hard boundary: k-recovery requires at least one shared content word — at measured zero question–answer overlap, recall stays flat no matter the k.</p>
       </div>
       <div data-el="div-420" style="border-top:2px solid #d8ff4f; background:#0f110c; padding:26px 30px">
         <div data-el="div-421" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#d8ff4f; margin-bottom:14px">what changed in prod</div>
@@ -657,7 +708,7 @@
       </div>
     </div>
 
-    <p data-el="sg-method" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method and the honest fine print: clean Vast RTX 4090, load average 1.5, embedding on GPU. bge-HNSW matched exact flat search on every corpus — identical on SciFact and ArguAna, within 0.007 hit on NFCorpus — so there is no ANN recall loss to exploit at these sizes. And on this box the embedders' <em data-el="sg-method-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#c6cad0">index build</em> was as fast or faster than our BM25 build (bge 11.3–15.5 s GPU vs leCore 15.8–50.5 s CPU): the §01 cost-to-first-answer win assumes no GPU is present.</p>
+    <p data-el="sg-method" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method and the honest fine print: clean Vast RTX 4090, load average 1.5, embedding on GPU. bge-HNSW matched exact flat search on every corpus — identical on SciFact and ArguAna, within 0.007 hit on NFCorpus — so there is no ANN recall loss to exploit at these sizes. And on this box the embedders' <em data-el="sg-method-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#c6cad0">index build</em> was as fast or faster than our BM25 build (bge 11.3–15.5 s GPU vs leCore 15.8–50.5 s CPU): the §01 cost-to-first-answer win assumes no GPU is present. One boundary on everything above: the ranker is lexical — §07 measures the case where a question shares zero vocabulary with its answer, and the k lever does not survive it.</p>
   </section>
 
   <section data-el="section-451" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">

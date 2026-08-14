@@ -5,13 +5,25 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlparse
 
+import numpy as np
+
 # local imports
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rank import estimate_tokens, rank_items, rank_stored, tokenize  # noqa: E402
+from rank import (  # noqa: E402
+    build_bm25,
+    estimate_tokens,
+    rank_bm25,
+    rank_bm25_prebuilt,
+    rank_items,
+    rank_stored,
+    tokenize,
+)
 from store import ContextStore, StoreError  # noqa: E402
 
 VERSION = "0.1.0-dogfood"
@@ -19,6 +31,15 @@ DEFAULT_BUDGET = 1024
 DEFAULT_TOKEN = "hrr-lab-token"
 DEFAULT_PORT = 7090
 MAX_BODY = int(os.environ.get("HRR_MAX_BODY") or 34_359_738_368)  # 32GiB
+# BM25 hydration caps. Above EITHER, recall stays on the bind-time vec path —
+# decompressing every text is exactly what 502'd recall at ~40M words on 19MB
+# items. Zoo chunks are ~600 chars so hydrating them is cheap; a fat legacy
+# bind is not.
+HRR_BM25_MAX_ITEMS = int(os.environ.get("HRR_BM25_MAX_ITEMS") or 60_000)
+HRR_BM25_MAX_CHARS = int(os.environ.get("HRR_BM25_MAX_CHARS") or 80_000_000)
+# Corpus cache budget. Fly box is 4GB; hydrated corpora can be 100s of MB, so
+# cap total cached bytes hard and evict WHOLE contexts LRU-first. 0 disables.
+HRR_CACHE_MAX_BYTES = int(os.environ.get("HRR_CACHE_MAX_BYTES") or 1_073_741_824)
 
 
 def _env(name: str, default: str) -> str:
@@ -26,10 +47,125 @@ def _env(name: str, default: str) -> str:
     return v if v not in (None, "") else default
 
 
+class _CtxEntry:
+    __slots__ = ("version", "items", "texts", "bm25", "bm25_items", "nbytes")
+
+
+class ContextCache:
+    """(tenant, context_id) → hydrated corpus, validated by store version.
+
+    MEASURED 2026-08-14: deployed recall p50 was ~394ms on 600 chunks / ~2.1s
+    at 2400 while the rank call itself was 0.1–0.4ms — every request reloaded
+    state.npz four times, tolist()'d every 1024-dim vec, and rebuilt BM25 from
+    scratch, all under the store RLock. This cache pays that once per mutation.
+
+    Version token = ContextStore.state_version (state.npz mtime_ns+size).
+    _write rewrites state.npz on every bind/unbind, so ANY mutation
+    invalidates on the next lookup. LRU-bounded by estimated bytes
+    (HRR_CACHE_MAX_BYTES, default 1GiB); eviction drops whole contexts.
+    Builds run on ONE thread per key (no cold-burst stampede) and OUTSIDE the
+    store RLock — hydrate + BM25 fit, then swap the entry in.
+    """
+
+    def __init__(self, store: ContextStore, max_bytes: int = HRR_CACHE_MAX_BYTES):
+        self.store = store
+        self.max_bytes = int(max_bytes)
+        self._lock = threading.Lock()
+        self._entries: "OrderedDict[tuple, _CtxEntry]" = OrderedDict()
+        self._building: Dict[tuple, threading.Lock] = {}
+        self._total = 0
+
+    def lookup(self, tenant_id: str, context_id: str) -> Optional[_CtxEntry]:
+        """Fresh entry, or None when the context is uncacheable (legacy JSON
+        store, cache disabled, or a writer raced the build — caller falls back
+        to the uncached per-request path). Raises StoreError like the store."""
+        if self.max_bytes <= 0 or not context_id:
+            return None
+        ver = self.store.state_version(context_id)
+        if ver is None:
+            return None
+        key = (tenant_id, context_id)
+        with self._lock:
+            e = self._entries.get(key)
+            if e is not None and e.version == ver:
+                self._entries.move_to_end(key)
+                return e
+            bl = self._building.setdefault(key, threading.Lock())
+        with bl:
+            ver = self.store.state_version(context_id)
+            if ver is None:
+                return None
+            with self._lock:
+                e = self._entries.get(key)
+                if e is not None and e.version == ver:
+                    self._entries.move_to_end(key)
+                    return e
+            e = self._build(tenant_id, context_id, ver)
+            if e is None:
+                return None
+            with self._lock:
+                old = self._entries.pop(key, None)
+                if old is not None:
+                    self._total -= old.nbytes
+                if e.nbytes <= self.max_bytes:
+                    self._entries[key] = e
+                    self._total += e.nbytes
+                    while self._total > self.max_bytes and len(self._entries) > 1:
+                        _, ev = self._entries.popitem(last=False)
+                        self._total -= ev.nbytes
+            return e
+
+    def _build(self, tenant_id: str, context_id: str, ver) -> Optional[_CtxEntry]:
+        # One npz load for metadata+vecs. Vecs stay np.float32 rows — the
+        # per-request .astype().tolist() of every vec was pure waste.
+        ctx = self.store.get_for_tenant(tenant_id, context_id, load_text=False)
+        items = ctx.get("items") or []
+        for it in items:
+            v = it.get("vec")
+            if v is not None:
+                it["vec"] = np.asarray(v, dtype=np.float32)
+        # Hydrate texts + fit BM25 only under the same caps recall enforces —
+        # decompressing every text is what 502'd recall at ~40M words.
+        texts = None
+        if 0 < len(items) <= HRR_BM25_MAX_ITEMS:
+            t = self.store.load_item_texts(
+                tenant_id, context_id,
+                [it.get("id") for it in items if it.get("id")],
+            )
+            if sum(len(v or "") for v in t.values()) <= HRR_BM25_MAX_CHARS:
+                texts = t
+        bm = None
+        keep: list = []
+        if texts is not None:
+            corpus = []
+            for it in items:
+                s = texts.get(str(it.get("id") or ""))
+                if s:
+                    corpus.append(s)
+                    keep.append(it)
+            bm = build_bm25(corpus)  # outside every lock; swapped in below
+        if self.store.state_version(context_id) != ver:
+            return None  # raced a writer — serve uncached, next lookup rebuilds
+        e = _CtxEntry()
+        e.version = ver
+        e.items = items
+        e.texts = texts
+        e.bm25 = bm
+        e.bm25_items = keep
+        nb = 0
+        if texts is not None:
+            for s in texts.values():
+                nb += 4 * len(s) + 96  # str object + BM25 postings, rough
+        nb += len(items) * (4 * 1024 + 512)  # vec row + item dict overhead
+        e.nbytes = nb
+        return e
+
+
 class App:
     def __init__(self):
         data = _env("HRR_DATA_DIR", "/workspace/hrr-context/data")
         self.store = ContextStore(data)
+        self.cache = ContextCache(self.store)
         self.token = _env("HRR_SERVICE_TOKEN", DEFAULT_TOKEN)
 
     def auth_ok(self, headers) -> bool:
@@ -54,6 +190,64 @@ def handle_bind(body: dict) -> Tuple[int, dict]:
     items = body.get("items")
     mode = body.get("mode") or "append"
     cid = body.get("context_id")
+
+    # chunk=true: let leCore decide the boundaries, not the caller.
+    #
+    # Callers were slicing bodies into fixed-width windows before posting, and
+    # leCore's own chunk_text says why that is wrong in as many words: "WHY NOT
+    # FIXED WINDOWS: a fact split across two chunks is retrievable from
+    # neither. Paragraphs are the author's own unit of meaning." That is not a
+    # style note — MEASURED, a 57-char fact straddling a 1200-char boundary
+    # appeared in ZERO of 1,584 chunks, so retrieval was asked to find text
+    # that no longer existed anywhere. Chunking is a leCore decision and it
+    # belongs on this side of the wire.
+    if body.get("chunk") and isinstance(items, list):
+        from _lecore import lecore_root  # noqa: E402
+        import sys as _sys
+        root = lecore_root()
+        if root not in _sys.path:
+            _sys.path.insert(0, root)
+        from holographic.caching_and_storage.holographic_knowledgestore import (  # noqa: E402
+            chunk_text,
+        )
+        max_chars = int(body.get("chunk_max_chars") or 600)
+        overlap = int(body.get("chunk_overlap") or 300)
+
+        def _pieces(text: str):
+            """leCore's paragraph chunker, with its degenerate path guarded.
+
+            chunk_text is right for prose, and MEASURED here it loses 0 of 86
+            needle offsets when the input has real paragraph breaks. But its
+            fallback for ONE runaway paragraph is `p[:max_chars]` in a loop —
+            fixed windows, the very thing its docstring rejects — and on
+            blob input (a pasted log, a NIAH haystack: no blank lines at all)
+            that loses 8 of 86 offsets, 9%. So paragraphed text goes to leCore
+            untouched, and only the no-paragraph case gets overlapping windows,
+            which makes any fact shorter than `overlap` unloseable.
+            """
+            if "\n\n" in text:
+                return chunk_text(text, max_chars=max_chars) or ([text] if text else [])
+            stride = max(1, max_chars - min(overlap, max_chars // 2))
+            out = []
+            for i in range(0, len(text), stride):
+                out.append(text[i:i + max_chars])
+                if i + max_chars >= len(text):
+                    break
+            return out or ([text] if text else [])
+
+        expanded = []
+        for it in items:
+            if not isinstance(it, dict):
+                expanded.append(it)
+                continue
+            text = str(it.get("text") or "")
+            for p in _pieces(text):
+                nx = dict(it)
+                nx.pop("id", None)  # one id per piece, minted by the store
+                nx["text"] = p
+                expanded.append(nx)
+        items = expanded
+
     out = APP.store.bind(tenant, items, context_id=cid, mode=mode)
     # public façade shape — drop internal minted flag from required fields but keep harmless
     return 200, {
@@ -91,16 +285,63 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
     tenant = body.get("tenant_id")
     cid = body.get("context_id")
     query = body.get("query") or ""
-    top_k = int(body.get("top_k") or 8)
-    top_k = max(1, min(32, top_k))
+    top_k = int(body.get("top_k") or 16)
+    top_k = max(1, min(128, top_k))
     budget = body.get("budget_tokens")
-    items = APP.store.list_items(tenant, cid, load_text=False)
-    ranked = _rank(query, items, top_k=max(24, top_k * 8))
+    # Corpus cache first: one lookup replaces the four state.npz reloads +
+    # per-request BM25 refit that made p50 ~394ms while rank was 0.1–0.4ms.
+    cached = APP.cache.lookup(tenant, cid)
+    if cached is not None:
+        items = cached.items
+    else:
+        items = APP.store.list_items(tenant, cid, load_text=False)
+
+    # BM25 FIRST when the corpus is small enough to hold. MEASURED on MTEB, the
+    # dense VSA path is the worst config we ship (SciFact 0.4160 vs 0.6705) and
+    # fusing it in degrades monotonically -- so lexical leads and vec is only
+    # the fallback.
+    #
+    # THE GUARD IS LOAD-BEARING, NOT DEFENSIVE. load_text=False exists because
+    # decompressing every text is exactly what 502'd recall at ~40M words on
+    # 19MB items. The zoo's chunks are ~600 chars, so loading them is cheap; a
+    # fat legacy bind is not. Count first, load only under the cap.
+    # (The cache honors the same caps at build: bm25 is None on an over-cap
+    # corpus, so the cached path falls through to the vec fallback identically.)
+    ranked = []
+    n_items = len(items)
+    if cached is not None:
+        if cached.bm25 is not None:
+            try:
+                ranked = rank_bm25_prebuilt(
+                    query, cached.bm25, cached.bm25_items, top_k=max(24, top_k * 8)
+                )
+            except Exception:
+                ranked = []      # fail back to the vec path, never 500
+    elif 0 < n_items <= HRR_BM25_MAX_ITEMS:
+        try:
+            texts = APP.store.load_item_texts(
+                tenant, cid, [it.get("id") for it in items if it.get("id")])
+            total = sum(len(v or "") for v in texts.values())
+            if total <= HRR_BM25_MAX_CHARS:
+                hydrated = []
+                for it in items:
+                    t = texts.get(str(it.get("id") or ""))
+                    if t:
+                        rec = dict(it)
+                        rec["text"] = t
+                        hydrated.append(rec)
+                ranked = rank_bm25(query, hydrated, top_k=max(24, top_k * 8))
+        except Exception:
+            ranked = []          # fail back to the vec path, never 500
+    if not ranked:
+        ranked = _rank(query, items, top_k=max(24, top_k * 8))
     # Drop Telegram HTML shells without inflating them. Paths were not
     # persisted on early binds; peek the [file:] / doctype prefix instead.
-    peek = APP.store.peek_prefixes(
-        tenant, cid, [it.get("id") for it, _ in ranked if it.get("id")]
-    )
+    peek_ids = [it.get("id") for it, _ in ranked if it.get("id")]
+    if cached is not None and cached.texts is not None:
+        peek = {str(i): (cached.texts.get(str(i)) or "")[:240] for i in peek_ids}
+    else:
+        peek = APP.store.peek_prefixes(tenant, cid, peek_ids)
     kept = []
     for it, score in ranked:
         path = str((it.get("metadata") or {}).get("path") or peek.get(str(it.get("id") or ""), "")).lower()
@@ -117,9 +358,11 @@ def handle_recall(body: dict) -> Tuple[int, dict]:
         if len(kept) >= top_k:
             break
     ranked = kept
-    texts = APP.store.load_item_texts(
-        tenant, cid, [it.get("id") for it, _ in ranked if it.get("id")]
-    )
+    kept_ids = [it.get("id") for it, _ in ranked if it.get("id")]
+    if cached is not None and cached.texts is not None:
+        texts = {str(i): cached.texts.get(str(i)) or "" for i in kept_ids}
+    else:
+        texts = APP.store.load_item_texts(tenant, cid, kept_ids)
     out_items = []
     used = 0
     for it, score in ranked:
@@ -242,7 +485,11 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
         raise StoreError("invalid_request", "budget_tokens must be int", 400)
     budget = max(0, budget)
 
-    items = APP.store.list_items(tenant, cid, load_text=False)
+    cached = APP.cache.lookup(tenant, cid)
+    if cached is not None:
+        items = cached.items
+    else:
+        items = APP.store.list_items(tenant, cid, load_text=False)
     if not items:
         return 200, {
             "object": "hrr.attach",
@@ -257,10 +504,12 @@ def handle_attach(body: dict) -> Tuple[int, dict]:
         }
 
     query = _query_from_messages(messages)
-    ranked = _rank(query, items, top_k=min(8, 32))
-    texts = APP.store.load_item_texts(
-        tenant, cid, [it.get("id") for it, _ in ranked if it.get("id")]
-    )
+    ranked = _rank(query, items, top_k=min(16, 128))
+    ranked_ids = [it.get("id") for it, _ in ranked if it.get("id")]
+    if cached is not None and cached.texts is not None:
+        texts = {str(i): cached.texts.get(str(i)) or "" for i in ranked_ids}
+    else:
+        texts = APP.store.load_item_texts(tenant, cid, ranked_ids)
     # Pack into one system message under budget
     header = (
         "HRR external context (selected memory for this turn; "

@@ -1,0 +1,9 @@
+{
+  "id": "stacc-pathways",
+  "name": "Pathways",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Remember connections, not the whole vault. Bind-time vectors, top-k hydrate only. Local. No GPU.",
+  "author": "stacc",
+  "isDesktopOnly": false
+}

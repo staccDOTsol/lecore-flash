@@ -212,6 +212,78 @@ def _index_hits(q: np.ndarray, vecs: list, labels: list, top_k: int):
     return Index(M, labels=labels).nearest(q, k=max(1, top_k))
 
 
+def rank_bm25(query: str, items: list, top_k: int = 8):
+    """leCore's own Okapi BM25 over the item texts.
+
+    WHY THIS EXISTS AND WHY IT IS FIRST: MEASURED on MTEB, the hand-rolled dense
+    VSA path below is the WORST of the three configurations we shipped --
+    SciFact nDCG@10 0.4160 dense-only against 0.6705 for this, and fusing the
+    two degrades monotonically at every weight tested (0.05 -> 0.6596,
+    0.15 -> 0.6307, 0.30 -> 0.6057). Across four MTEB retrieval tasks BM25 lands
+    at published-BM25 parity (SciFact 0.6705 / ~0.665, SCIDOCS 0.1577 / ~0.158,
+    NFCorpus 0.3167 / ~0.325) and beats it on ArguAna (0.4314 / ~0.315). The
+    dense arm was not a weaker complement, it was a drag.
+
+    Returns [] when texts are absent, so the caller keeps its vec fallback --
+    that path exists because loading every text is what 502'd recall at ~40M
+    words on 19MB items, and this must not reintroduce it.
+    """
+    texts, keep = [], []
+    for it in items:
+        t = it.get("text") or ""
+        if not t:
+            continue
+        texts.append(t)
+        keep.append(it)
+    if not texts:
+        return []
+    try:
+        from holographic.semantic_router.holographic_bm25 import BM25
+    except Exception:
+        return []
+    bm = BM25(texts)
+    out = []
+    # expand=True: derivational siblings at HALF weight, exact match still
+    # dominates. Pure recall channel -- adds candidates, never removes.
+    for idx, score in bm.rank(query, top=max(1, top_k), expand=True):
+        if float(score) <= 0.0:
+            continue
+        out.append((keep[int(idx)], float(score)))
+    return out
+
+
+def build_bm25(texts: list):
+    """Prebuild leCore's BM25 over an already-hydrated corpus.
+
+    Same index rank_bm25 constructs per call; the server's corpus cache holds
+    it per (tenant, context, store-version) so recall stops paying the rebuild
+    (~all of the 394ms p50 at 600 chunks was reload + rebuild, not ranking).
+    BM25.rank is read-only after fit, so one instance is thread-safe to share.
+    Returns None when the corpus is empty or leCore's BM25 is unavailable.
+    """
+    if not texts:
+        return None
+    try:
+        from holographic.semantic_router.holographic_bm25 import BM25
+    except Exception:
+        return None
+    return BM25(texts)
+
+
+def rank_bm25_prebuilt(query: str, bm, keep: list, top_k: int = 8):
+    """rank_bm25's scoring loop against a prebuilt index. keep[i] MUST be the
+    item whose text was texts[i] at build_bm25 time (same order, same filter)."""
+    if bm is None or not keep:
+        return []
+    out = []
+    # expand=True: derivational siblings at HALF weight — same knob as rank_bm25.
+    for idx, score in bm.rank(query, top=max(1, top_k), expand=True):
+        if float(score) <= 0.0:
+            continue
+        out.append((keep[int(idx)], float(score)))
+    return out
+
+
 def rank_stored(query: str, items: list, top_k: int = 8):
     """Query via Index.nearest.
 
@@ -222,7 +294,9 @@ def rank_stored(query: str, items: list, top_k: int = 8):
     indexed = []
     for i, it in enumerate(items):
         v = it.get("vec")
-        if not v:
+        # ndarray-safe: cached items carry vecs as np.float32 rows (no
+        # per-request tolist), and `not ndarray` raises on truthiness.
+        if v is None or len(v) == 0:
             continue
         arr = np.asarray(v, dtype=np.float32)
         if arr.size != DIM or float(np.linalg.norm(arr)) == 0.0:
@@ -334,7 +408,8 @@ def rank_items(query: str, items: list, top_k: int = 8):
     filled = []
     for it in items:
         rec = dict(it)
-        if not rec.get("vec"):
+        v = rec.get("vec")
+        if v is None or len(v) == 0:  # ndarray-safe, same as rank_stored
             rec["vec"] = item_vector(rec.get("text") or "", rec.get("id") or "")
         filled.append(rec)
     return rank_stored(query, filled, top_k=top_k) or []

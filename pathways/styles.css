@@ -1,0 +1,11 @@
+.pathways-root { padding: 10px 14px; }
+.pathways-sub { opacity: 0.7; font-size: 12px; margin: 0 0 12px; }
+.pathways-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.pathways-row input { flex: 1; }
+.pathways-meta { opacity: 0.7; font-size: 12px; margin: 8px 0; }
+.pathways-hit { border-top: 1px solid var(--background-modifier-border); padding: 10px 0; }
+.pathways-title { font-weight: 600; cursor: pointer; }
+.pathways-title:hover { text-decoration: underline; }
+.pathways-prev { font-size: 12px; opacity: 0.85; margin-top: 4px; white-space: pre-wrap; }
+.pathways-edge { font-size: 12px; opacity: 0.8; margin: 4px 0; }
+.pathways-pack { width: 100%; min-height: 80px; font-family: var(--font-monospace); font-size: 11px; }

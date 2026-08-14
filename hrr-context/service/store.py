@@ -44,6 +44,16 @@ class ContextStore:
         safe = "".join(c for c in context_id if c.isalnum() or c in "_-")
         return self.root / safe
 
+    def state_version(self, context_id: str):
+        """Cheap mutation token for the corpus cache: (mtime_ns, size) of
+        state.npz. _write rewrites state.npz on EVERY bind/unbind, so any
+        mutation changes this. None = no npz store (legacy JSON) — uncacheable."""
+        try:
+            st = os.stat(self._holo_dir(context_id) / "state.npz")
+        except OSError:
+            return None
+        return (st.st_mtime_ns, st.st_size)
+
     def _write(self, ctx: dict) -> None:
         """Persist with leCore-shaped compression, not pretty JSON.
 
@@ -72,8 +82,11 @@ class ContextStore:
             bp = blobs / (h or iid)
             if not bp.exists():
                 bp.write_bytes(zlib.compress(raw, 9))
+        # Atomic swap: savez straight onto state.npz let a concurrent reader
+        # stat/load a half-written file, which poisons the cache version token.
+        tmp = d / "state.tmp.npz"
         np.savez_compressed(
-            d / "state.npz",
+            tmp,
             ids=np.asarray(ids),
             hashes=np.asarray(hashes),
             seen=np.asarray(seen, dtype=np.int32),
@@ -84,6 +97,7 @@ class ContextStore:
             disabled=np.asarray(int(bool(ctx.get("disabled")))),
             paths=np.asarray(paths),
         )
+        os.replace(tmp, d / "state.npz")
         # drop any leftover pretty-JSON from the old store
         old = self._path(ctx["context_id"])
         if old.exists():
@@ -105,8 +119,12 @@ class ContextStore:
         except OSError:
             pass
 
-    def _sanitize_items(self, items) -> List[dict]:
-        """Drop malformed items; damage-tolerant read path."""
+    def _sanitize_items(self, items, keep_textless: bool = False) -> List[dict]:
+        """Drop malformed items; damage-tolerant read path.
+
+        keep_textless=True: the caller deliberately skipped text AND vec
+        hydration (load_vecs=False fast path) — an empty item there is a
+        loading choice, not damage, so it must survive."""
         out = []
         if not isinstance(items, list):
             return out
@@ -118,7 +136,7 @@ class ContextStore:
             if not iid:
                 continue
             has_vec = bool(it.get("vec"))
-            if (text is None or str(text) == "") and not has_vec:
+            if (text is None or str(text) == "") and not has_vec and not keep_textless:
                 continue
             kept = {
                 "id": str(iid),
@@ -138,7 +156,9 @@ class ContextStore:
             out.append(kept)
         return out
 
-    def _load_holo(self, context_id: str, load_text: bool = True) -> Optional[dict]:
+    def _load_holo(
+        self, context_id: str, load_text: bool = True, load_vecs: bool = True
+    ) -> Optional[dict]:
         d = self._holo_dir(context_id)
         state = d / "state.npz"
         if not state.exists():
@@ -149,7 +169,9 @@ class ContextStore:
             hashes = [str(x) for x in z["hashes"].tolist()]
             seen = z["seen"].tolist() if "seen" in z.files else [1] * len(ids)
             added = z["added"].tolist() if "added" in z.files else [0] * len(ids)
-            vecs = z["vecs"]
+            # vec hydration is the hidden cost: .tolist() of every 1024-dim row
+            # on paths (peek/text-load) that never read a vec. Skip on demand.
+            vecs = z["vecs"] if load_vecs else np.zeros((0, 0), dtype=np.float32)
             paths = [str(x) for x in z["paths"].tolist()] if "paths" in z.files else [""] * len(ids)
             tenant = str(z["tenant"])
             created = float(z["created"]) if "created" in z.files else 0.0
@@ -176,7 +198,7 @@ class ContextStore:
                 "added_at": float(added[i]) if i < len(added) else 0,
                 "metadata": {"path": paths[i]} if i < len(paths) and paths[i] else {},
             }
-            if i < len(vecs):
+            if load_vecs and i < len(vecs):
                 rec["vec"] = vecs[i].astype(np.float32).tolist()
             items.append(rec)
         return {
@@ -184,11 +206,15 @@ class ContextStore:
             "tenant_id": tenant,
             "created_at": created,
             "disabled": disabled,
-            "items": self._sanitize_items(items),
+            "items": self._sanitize_items(
+                items, keep_textless=not (load_text or load_vecs)
+            ),
         }
 
-    def _load(self, context_id: str, load_text: bool = True) -> Optional[dict]:
-        holo = self._load_holo(context_id, load_text=load_text)
+    def _load(
+        self, context_id: str, load_text: bool = True, load_vecs: bool = True
+    ) -> Optional[dict]:
+        holo = self._load_holo(context_id, load_text=load_text, load_vecs=load_vecs)
         if holo is not None:
             return holo
         path = self._path(context_id)
@@ -212,10 +238,16 @@ class ContextStore:
     def mint_item_id(self) -> str:
         return "m_" + new_ulid()[:16]
 
-    def get_for_tenant(self, tenant_id: str, context_id: str, load_text: bool = True) -> dict:
+    def get_for_tenant(
+        self,
+        tenant_id: str,
+        context_id: str,
+        load_text: bool = True,
+        load_vecs: bool = True,
+    ) -> dict:
         if not context_id:
             raise StoreError("invalid_request", "context_id required", 400)
-        ctx = self._load(context_id, load_text=load_text)
+        ctx = self._load(context_id, load_text=load_text, load_vecs=load_vecs)
         # Unknown OR wrong tenant → 404 (anti-enumeration)
         if ctx is None or ctx.get("tenant_id") != tenant_id:
             raise StoreError("context_not_found", "unknown context_id", 404)
@@ -394,7 +426,9 @@ class ContextStore:
         if not want:
             return out
         with self._lock:
-            ctx = self.get_for_tenant(tenant_id, context_id, load_text=False)
+            ctx = self.get_for_tenant(
+                tenant_id, context_id, load_text=False, load_vecs=False
+            )
             blobs = self._holo_dir(context_id) / "blobs"
             for it in ctx.get("items") or []:
                 iid = str(it.get("id") or "")
@@ -428,7 +462,9 @@ class ContextStore:
         if not want:
             return out
         with self._lock:
-            ctx = self.get_for_tenant(tenant_id, context_id, load_text=False)
+            ctx = self.get_for_tenant(
+                tenant_id, context_id, load_text=False, load_vecs=False
+            )
             blobs = self._holo_dir(context_id) / "blobs"
             for it in ctx.get("items") or []:
                 iid = str(it.get("id") or "")

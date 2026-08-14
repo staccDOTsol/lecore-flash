@@ -1,0 +1,23 @@
+# leCore HRR sidecar, standalone. CPU ONLY — bind/rank/Index.nearest is numpy.
+# This exists so LECORE_HRR_URL has a stable, cheap, always-on home that does
+# not depend on a GPU worker being placed. The RunPod endpoint is scale-to-zero
+# and throttles on 2xH200 availability; the zoo cannot hang off that.
+FROM python:3.12-slim
+
+WORKDIR /app
+RUN pip install --no-cache-dir "numpy>=1.26.0"
+
+# The packaged leCore tree. rank.py imports Index / encode_record from here and
+# REFUSES to fall back to a hand-rolled VSA, so this copy is load-bearing.
+COPY vendor/lecore /app/lecore
+COPY hrr-context /app/hrr-context
+
+ENV LECORE_PATH=/app/lecore \
+    HRR_HOST=0.0.0.0 \
+    HRR_PORT=8080 \
+    HRR_DATA_DIR=/data/hrr \
+    PYTHONUNBUFFERED=1
+
+EXPOSE 8080
+WORKDIR /app/hrr-context/service
+CMD ["python3", "server.py"]

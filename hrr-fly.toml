@@ -1,0 +1,54 @@
+# Standalone HRR sidecar. Cheap + always on, so LECORE_HRR_URL never dangles.
+#   flyctl deploy --config hrr-fly.toml --dockerfile Dockerfile.hrr
+app = "lecore-hrr"
+# iad, NOT yyz: x402-tokens runs in iad. Cross-region + public TLS was 717ms
+# on the first live spill; co-located over .internal it is a LAN hop.
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.hrr"
+
+[env]
+  HRR_HOST = "0.0.0.0"
+  HRR_PORT = "8080"
+  HRR_DATA_DIR = "/data/hrr"
+  # 64MB bodies: the zoo spills chat histories, not 500MB Wikipedia dumps.
+  HRR_MAX_BODY = "67108864"
+  LECORE_PATH = "/app/lecore"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # ALWAYS ON. auto_stop would make the first spill after idle eat the
+  # LECORE_TIMEOUT_MS budget and fail-open, silently downgrading the zoo.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  # Headroom: bind is CPU-bound and holds a thread for the whole request, so a
+  # second concurrent fat bind would queue behind the first on one machine.
+  max_machines_running = 4
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 4
+    hard_limit = 8
+
+  [[http_service.checks]]
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+# Bound contexts must survive a machine restart, or every deploy silently
+# wipes everyone's memory.
+[[mounts]]
+  source = "hrr_data"
+  destination = "/data"
+
+# Dedicated CPU, not shared. bind() is single-threaded numpy over thousands of
+# 1200-char chunks; on shared-cpu-1x a 900k-token body exceeded a 120s client
+# timeout and the shim failed open, sending the whole 967,288-token body to the
+# model. That reads as "leCore's ceiling" and is really "we bought a throttled
+# vCPU". Dedicated cores fix the single-request latency that shared CPU cannot.
+[[vm]]
+  size = "performance-2x"
+  memory = "4gb"

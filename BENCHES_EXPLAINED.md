@@ -241,7 +241,10 @@ cost grows with the number of *confusable* passages. That is a property of the
 query, not of corpus size — but whether confusability grows with corpus size is
 **not measured here**, and it is the thing that would break this. That bench
 has since run on real corpora — §11 below: recall recovers within k ≤ 64 on all
-three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open.
+three BEIR sets. Corpus-size scaling beyond ~8.7k docs is still open. And §12
+now marks the lever's hard boundary: k-recovery requires at least one shared
+content word — at measured zero question–answer overlap, recall is flat (~0.02)
+no matter the k.
 
 **What changed.** Production defaulted to `top_k=8` and hard-capped at 32 —
 both too low; the cap alone foreclosed the 100-decoy case. Fixed and deployed
@@ -299,13 +302,93 @@ would have foreclosed SciFact's k=64 outright.
 
 ---
 
+## 12. Semantic NIAH — zero lexical overlap · **DONE (negative at J=0 — the honest limit)**
+
+**ELI5.** Before, our questions always shared at least one word with the hidden
+sentence. This time we asked questions that share *no* words with it at all —
+like hiding "the dog is brown" and asking "what colour is the puppy?" Our robot
+cannot find it, even when it brings back a huge pile of pages. But if the
+question shares even a few words, it finds it perfectly again.
+
+**ELI18.** The loss, plainly: **leCore's ranker is lexical; a question sharing
+zero vocabulary with its answer defeats it, and buying more context does not
+help.** 64 needle/question pairs per overlap level (Qwen2.5-7B-generated, then
+gate-*enforced* in code: stemmed content-token sets must not intersect, no two
+content tokens may share a 4-char prefix, no shared numeric token; rejects
+counted and published — 65 stem / 15 prefix / 8 digit at L0). Needles embedded
+in ~222k tokens of real fineweb prose (~1.9k chunks), 3 positions × 2 seeds,
+the deployed 600-char chunker, 0 needles destroyed. At measured Jaccard 0.000,
+lecore-bm25 is R@8 = 0.005 → R@64 = 0.023 — **flat**. Raising k recovers
+nothing here, unlike §10b/§11, because there is no lexical anchor to rank on.
+
+**ELI-Vitalik.** The measured boundary: **the cliff is at exactly zero — one
+shared content word in four restores full recall at deployed k, ahead of
+bge-base.** At mean measured overlap J=0.257, lecore-bm25 is 0.96@8 → 1.00@64
+vs bge-base's 0.88@8 → 0.97@64. At J=0.476 everything saturates ~1.00. This
+**bounds the §10b/§11 recall-recovers-with-k story**: the k lever works when
+any lexical anchor exists; it does not exist at zero overlap. Two more honest
+readings: even the semantic reference struggles at J=0 (bge-base 0.85@64, not
+1.0), and the leCore VSA arm's 0.10@64 is position-skewed (0.16/0.10/0.03
+start/middle/end) — argsort luck, not retrieval.
+
+**Numbers** (384 trials at J=0, 378 at the other levels; fineweb ~222k tok/seed).
+```
+overlap (measured J)   system        R@8     R@16    R@32    R@64
+0.000                  lecore-bm25   0.005   0.005   0.008   0.023  <- FLAT: k recovers nothing
+                       lecore-vsa    0.008   0.023   0.052   0.096  <- position-skewed = argsort luck
+                       bge-base      0.615   0.706   0.784   0.846  <- the reference struggles too
+0.257 (~25%)           lecore-bm25   0.958   0.987   0.995   1.000  <- ahead of bge at every k
+                       bge-base      0.881   0.913   0.958   0.968
+0.476 (~50%)           lecore-bm25   1.000   1.000   1.000   1.000
+                       bge-base      0.942   0.958   0.966   0.976
+```
+
+**Caveat to carry.** The no-shared-digit rule sometimes forces L0 questions to
+*alter quantities* (a "50 new sensors" needle asked as "30 extra devices").
+Fine for retrieval scoring — only chunk identity is scored — but the L0 pairs
+are not quotable as QA pairs.
+
+---
+
+## 13. LM NIAH on the 303M pair · **DONE (negative, small)**
+
+**ELI5.** We hid a secret code in the text and asked each robot to say it back.
+The normal robot manages it for short texts, then forgets. Our robot never
+manages it at any length.
+
+**ELI18.** Logit-margin scoring: plant "The secret code is XXXX" at
+start/middle/end of filler, then compare log P(true code token) vs a random
+wrong code at the final position — >0 means the needle won. 3 seeds/cell, both
+arms RoPE, training block 1024. Softmax retrieves inside training length
+(margins +4.8 to +5.8 at 512, +1.3 to +4.9 at 1024), decays at 2048 (+0.1 to
++1.7), is dead by 4096 (≈+0.1) and 8192 (negative). **HRR never localizes at
+any length** (−0.60 to +0.16 across the whole sweep).
+
+**ELI-Vitalik.** HRR's lone positive cells (+0.16 at 8192) are
+position-INSENSITIVE — near-identical at start/middle/end (0.159/0.159/0.151)
+— a uniform bias toward the answer token, not retrieval. At 8192 the honest
+read is *both arms fail*.
+
+**Numbers** (logit margin, true vs distractor; >0 = needle recovered).
+```
+  ctx | softmax  start/mid/end   |   hrr  start/mid/end
+  512 |  +4.84  +4.82  +5.79    |  -0.05  -0.05  +0.06
+ 1024 |  +1.33  +4.85  +4.71    |  -0.14  -0.14  -0.10
+ 2048 |  +0.13  +1.72  +0.47    |  -0.28  -0.28  -0.28
+ 4096 |  +0.13  +0.07  +0.08    |  -0.59  -0.59  -0.60
+ 8192 |  -0.31  -0.30  -0.37    |  +0.16  +0.16  +0.15   <- position-insensitive: bias, not retrieval
+```
+
+**Mandatory caveat.** The pair is **not loss-matched** (hrr val 4.5138 vs
+softmax 3.1902 — 41.5% worse), so this confounds the operator with plain LM
+quality: a worse language model fails NIAH for reasons that have nothing to do
+with attention. A matched-loss rerun is in flight; §5's caveats apply in full.
+
+---
+
 ## NOT BUILT
 
-### 12. LM NIAH on the 303M pair
-Script written, not run. Tests length robustness of the *operator* now that both
-arms have RoPE — the confound the POSTMORTEM flagged.
-
-### 13. Latency reconciliation with Cotten
+### 14. Latency reconciliation with Cotten
 He measures 518 ms, we measure 0.2–4.9 ms. A 100× gap is too large to leave as
 "we disagree." Our hypothesis: he timed the deployed sidecar (HTTP hop + the
 dense VSA encoder now shown to be dead weight), not leCore's BM25. Unverified.
@@ -343,4 +426,8 @@ The adversarial bench is the one that genuinely landed, and only at the shipped
 `top_k=8`; the finding is a **config bug, not an architecture defeat**. The
 real-corpora shotgun (§11) then confirmed the recovery lever on BEIR data at
 k ≤ 64 — with the caveat that corpus-size scaling beyond ~8.7k docs is still
-unmeasured.
+unmeasured. The semantic NIAH (§12) then drew the lever's hard boundary: it
+requires at least one shared content word, and at measured zero overlap raising
+k recovers nothing — while one word in four restores full recall at deployed k,
+ahead of bge-base. That boundary was named in the changelog as the likeliest
+failure before it was run, and it is published here either way.

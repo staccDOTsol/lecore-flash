@@ -1,3 +1,16 @@
+---
+license: mit
+language: en
+tags:
+- hrr
+- holographic
+- linear-attention
+- gpt2
+- constant-memory
+- lecore
+pipeline_tag: text-generation
+---
+
 ## Live Status (2026-08-13)
 
 - GPT-2 Small HRR (85M, WikiText-2): DONE — BPC 1.79 (old card). TinyShakespeare 85M overfit BPC 5.21.
@@ -45,10 +58,8 @@ The ONLY difference is the attention operator.
 
 ### 2. Scaling to GPT-2 sizes (live run, A100 + H100, 2026-08-08)
 
-| Model | Params | Config | Train Loss | Tune BPC | vs Proof |
-|---|---|---|---|---|---|
 | Model | Params | Corpus | Train Loss | Tune BPC | vs Proof | Status |
-|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|
 | GPT-2 Small HRR | 85M | TinyShakespeare | 0.09 | 5.21 ⚠️ | overfit | ✅ done |
 | GPT-2 Small HRR | 85M | **WikiText-2** | 1.23 | **1.79** ✅ | **beats** | ✅ done |
 | GPT-2 Medium HRR | 303M | TinyShakespeare | 1.17 | **2.17** ✅ | **beats** | ✅ done |
