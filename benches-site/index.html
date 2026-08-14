@@ -1085,6 +1085,18 @@
             <td data-el="tk-td-abl-1" style="padding:12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#e8e6e1">0.3192</td>
             <td data-el="tk-td-abl-2" style="padding:12px 0 12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#ff7a55">0.4835</td>
           </tr>
+          <tr data-el="tk-tr-b25">
+            <td data-el="tk-td-b25-n" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#ff7a55">pip <code data-el="tk-td-b25-code" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#c6cad0">bm25s</code>, its documented defaults</td>
+            <td data-el="tk-td-b25-0" style="padding:12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#e8e6e1">0.6617</td>
+            <td data-el="tk-td-b25-1" style="padding:12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#e8e6e1">0.3064</td>
+            <td data-el="tk-td-b25-2" style="padding:12px 0 12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#ff7a55">0.4839</td>
+          </tr>
+          <tr data-el="tk-tr-b25t">
+            <td data-el="tk-td-b25t-n" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#9aa0a8">pip <code data-el="tk-td-b25t-code" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#c6cad0">bm25s</code> + leCore's tokenizer</td>
+            <td data-el="tk-td-b25t-0" style="padding:12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.6689</td>
+            <td data-el="tk-td-b25t-1" style="padding:12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.3175</td>
+            <td data-el="tk-td-b25t-2" style="padding:12px 0 12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.4862</td>
+          </tr>
           <tr data-el="tk-tr-exp">
             <td data-el="tk-td-exp-n" style="padding:12px 16px 12px 0; border-bottom:1px solid #16191f; color:#6d737c">the <code data-el="tk-td-exp-code" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#8d939b">expand</code> knob, delta</td>
             <td data-el="tk-td-exp-0" style="padding:12px 20px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#6d737c">+0.0026</td>
@@ -1097,13 +1109,64 @@
 
     <div data-el="tk-grid" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:#1e222a; border:1px solid #1e222a; margin-top:36px">
       <div data-el="tk-card-win" style="background:#0e1014; padding:28px 26px; display:flex; flex-direction:column; gap:12px">
-        <div data-el="tk-card-win-t" style="font-family:'IBM Plex Mono',monospace; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:#d8ff4f">Row 2 — the win</div>
-        <p data-el="tk-card-win-p" style="margin:0; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty"><strong data-el="tk-card-win-strong" style="color:#f4f2ec; font-weight:600">+10.9, +5.1, +14.2 points.</strong> <code data-el="tk-card-win-code" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">rank_bm25</code> ships no tokenizer at all, so its README demonstrates <code data-el="tk-card-win-code2" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">doc.lower().split()</code> — and that is what most people deploy. ArguAna is more than triple the +4.4 the tester reported; he gave pip a fairer config than the default, and the qtf fix below widened the rest.</p>
+        <div data-el="tk-card-win-t" style="font-family:'IBM Plex Mono',monospace; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:#d8ff4f">Row 3 — the win, and its expiry date</div>
+        <p data-el="tk-card-win-p" style="margin:0; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty"><strong data-el="tk-card-win-strong" style="color:#f4f2ec; font-weight:600">+10.9, +5.1, +14.2 points.</strong> <code data-el="tk-card-win-code" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">rank_bm25</code> ships no tokenizer at all, so its README demonstrates <code data-el="tk-card-win-code2" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">doc.lower().split()</code> — and that is what most people deploy. The number is real. It is also <em data-el="tk-card-win-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#f4f2ec">a comparison against the weakest baseline available</em>, which is why the tester's fairer pip config only gave us +1.6/+1.2/+4.4. Read row 5 next.</p>
       </div>
       <div data-el="tk-card-hon" style="background:#0e1014; padding:28px 26px; display:flex; flex-direction:column; gap:12px">
-        <div data-el="tk-card-hon-t" style="font-family:'IBM Plex Mono',monospace; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:#ff7a55">Row 3 — read it before quoting row 2</div>
-        <p data-el="tk-card-hon-p" style="margin:0; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">Hand pip's BM25 our tokenizer and the gap <em data-el="tk-card-hon-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#f4f2ec">evaporates</em> — on NFCorpus it edges ahead of us. The scoring math is not better. <strong data-el="tk-card-hon-strong" style="color:#f4f2ec; font-weight:600">The tokenizer is the entire advantage</strong>: a packaging win, not an algorithmic one.</p>
+        <div data-el="tk-card-hon-t" style="font-family:'IBM Plex Mono',monospace; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:#ff7a55">Row 5 — against a library that already tokenizes</div>
+        <p data-el="tk-card-hon-p" style="margin:0; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty"><code data-el="tk-card-hon-code" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">bm25s</code> is maintained, and its documented defaults already lowercase and drop English stopwords. Margin: <strong data-el="tk-card-hon-strong" style="color:#f4f2ec; font-weight:600">+0.7, +1.2, +0.3.</strong> On ArguAna it <em data-el="tk-card-hon-em" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#ff7a55">beat</em> our 0.1.0 outright — 0.4839 to 0.4300 — and it took the qtf fix below just to pull level. <strong data-el="tk-card-hon-strong2" style="color:#f4f2ec; font-weight:600">The tokenizer is the entire advantage</strong>, and against a library that already tokenizes, that advantage is worth about a point. If you already run <code data-el="tk-card-hon-code2" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">bm25s</code>, there is no numerical reason to switch.</p>
       </div>
+    </div>
+
+    <div data-el="tk-spread" style="border-left:2px solid #ff7a55; background:#120e0b; padding:26px 30px; margin-top:36px">
+      <div data-el="tk-spread-t" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#ff7a55; margin-bottom:14px">"Beats pip BM25" is not a well-defined claim</div>
+      <p data-el="tk-spread-p" style="margin:0 0 18px; max-width:88ch; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">The tester got +1.6/+1.2/+4.4. We published +10.9/+5.1/+14.2. Neither of us was wrong — we picked different baselines, and the phrase "the standard pip library" turns out to cover at least four things. Same leCore, same tasks, same scorer:</p>
+      <div data-el="tk-spread-wrap" style="overflow-x:auto">
+        <table data-el="tk-spread-table" style="width:100%; border-collapse:collapse; font-size:13px">
+          <thead data-el="tk-spread-thead">
+            <tr data-el="tk-spread-trh">
+              <th data-el="tk-spread-th0" style="text-align:left; padding:10px 16px 10px 0; border-bottom:1px solid #2a2f37; color:#7d838c; font-family:'IBM Plex Mono',monospace; font-weight:500; letter-spacing:0.1em; text-transform:uppercase; font-size:10px">what you call "pip BM25"</th>
+              <th data-el="tk-spread-th1" style="text-align:right; padding:10px 14px; border-bottom:1px solid #2a2f37; color:#7d838c; font-family:'IBM Plex Mono',monospace; font-weight:500; letter-spacing:0.1em; text-transform:uppercase; font-size:10px">SciFact</th>
+              <th data-el="tk-spread-th2" style="text-align:right; padding:10px 14px; border-bottom:1px solid #2a2f37; color:#7d838c; font-family:'IBM Plex Mono',monospace; font-weight:500; letter-spacing:0.1em; text-transform:uppercase; font-size:10px">NFCorpus</th>
+              <th data-el="tk-spread-th3" style="text-align:right; padding:10px 0 10px 14px; border-bottom:1px solid #2a2f37; color:#7d838c; font-family:'IBM Plex Mono',monospace; font-weight:500; letter-spacing:0.1em; text-transform:uppercase; font-size:10px">ArguAna</th>
+            </tr>
+          </thead>
+          <tbody data-el="tk-spread-tbody">
+            <tr data-el="tk-spread-r1">
+              <td data-el="tk-spread-r1n" style="padding:10px 16px 10px 0; border-bottom:1px solid #16191f; color:#9aa0a8"><code data-el="tk-spread-r1c" style="font-family:'IBM Plex Mono',monospace; color:#c6cad0">rank_bm25</code>, README tokenization</td>
+              <td data-el="tk-spread-r1a" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.5597</td>
+              <td data-el="tk-spread-r1b" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.2671</td>
+              <td data-el="tk-spread-r1d" style="padding:10px 0 10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.3461</td>
+            </tr>
+            <tr data-el="tk-spread-r2">
+              <td data-el="tk-spread-r2n" style="padding:10px 16px 10px 0; border-bottom:1px solid #16191f; color:#9aa0a8">scikit-learn TF-IDF, defaults</td>
+              <td data-el="tk-spread-r2a" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.5780</td>
+              <td data-el="tk-spread-r2b" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.2903</td>
+              <td data-el="tk-spread-r2d" style="padding:10px 0 10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.4269</td>
+            </tr>
+            <tr data-el="tk-spread-r3">
+              <td data-el="tk-spread-r3n" style="padding:10px 16px 10px 0; border-bottom:1px solid #16191f; color:#9aa0a8">Whoosh <code data-el="tk-spread-r3c" style="font-family:'IBM Plex Mono',monospace; color:#c6cad0">StandardAnalyzer</code> + BM25F</td>
+              <td data-el="tk-spread-r3a" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.6504</td>
+              <td data-el="tk-spread-r3b" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#9aa0a8">0.3054</td>
+              <td data-el="tk-spread-r3d" style="padding:10px 0 10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#5e646c">not run</td>
+            </tr>
+            <tr data-el="tk-spread-r4">
+              <td data-el="tk-spread-r4n" style="padding:10px 16px 10px 0; border-bottom:1px solid #16191f; color:#ff7a55"><code data-el="tk-spread-r4c" style="font-family:'IBM Plex Mono',monospace; color:#c6cad0">bm25s</code>, documented defaults</td>
+              <td data-el="tk-spread-r4a" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#e8e6e1">0.6617</td>
+              <td data-el="tk-spread-r4b" style="padding:10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#e8e6e1">0.3064</td>
+              <td data-el="tk-spread-r4d" style="padding:10px 0 10px 14px; border-bottom:1px solid #16191f; text-align:right; font-family:'IBM Plex Mono',monospace; color:#ff7a55">0.4839</td>
+            </tr>
+            <tr data-el="tk-spread-r5">
+              <td data-el="tk-spread-r5n" style="padding:10px 16px 10px 0; color:#d8ff4f">leCore BM25 0.2.0</td>
+              <td data-el="tk-spread-r5a" style="padding:10px 14px; text-align:right; font-family:'IBM Plex Mono',monospace; color:#f4f2ec">0.6689</td>
+              <td data-el="tk-spread-r5b" style="padding:10px 14px; text-align:right; font-family:'IBM Plex Mono',monospace; color:#f4f2ec">0.3179</td>
+              <td data-el="tk-spread-r5d" style="padding:10px 0 10px 14px; text-align:right; font-family:'IBM Plex Mono',monospace; color:#d8ff4f">0.4867</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p data-el="tk-spread-note" style="margin:18px 0 0; max-width:88ch; font-size:15px; line-height:1.7; color:#b9bcc2; text-wrap:pretty">The advantage swings from <strong data-el="tk-spread-s1" style="color:#f4f2ec; font-weight:600">+14.2 points to +0.3</strong> on nothing but which library you call standard. Back out the tester's implied baseline — 0.6519 / 0.3047 / 0.3865 — and it sits in the sane-analyzer band, near Whoosh and <code data-el="tk-spread-c2" style="font-family:'IBM Plex Mono',monospace; color:#c6cad0">bm25s</code>. That is the whole discrepancy. Our headline was a statement about <code data-el="tk-spread-c3" style="font-family:'IBM Plex Mono',monospace; color:#c6cad0">rank_bm25</code>'s README, not about BM25.</p>
+      <p data-el="tk-spread-es" style="margin:14px 0 0; max-width:88ch; font-size:15px; line-height:1.7; color:#8d939b; text-wrap:pretty">One comparison we deliberately do <strong data-el="tk-spread-s2" style="color:#c6cad0; font-weight:600">not</strong> make: the published BEIR Elasticsearch BM25 baselines (SciFact 0.620, NFCorpus 0.297, ArguAna 0.441). We beat all three on paper — and it would be dishonest to say so, because those are full-corpus and every number on this page uses a 1000-document scoring pool. That is an easier problem. Full-corpus runs are queued.</p>
     </div>
 
     <div data-el="tk-loss" style="border-left:2px solid #d8ff4f; background:#101207; padding:26px 30px; margin-top:36px">
@@ -1142,9 +1205,52 @@ rank_bm25: for q in query:                       <span data-el="tk-loss-c2" styl
     <p data-el="tk-foot" style="margin:28px 0 0; max-width:88ch; font-size:15px; line-height:1.75; color:#8d939b; text-wrap:pretty">Method: BEIR via the <code data-el="tk-foot-c1" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">mteb/*</code> HF datasets, scored with <code data-el="tk-foot-c2" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">pytrec_eval ndcg_cut.10</code> — the scorer mteb uses underneath — 1000-doc pool, <code data-el="tk-foot-c3" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">ignore_identical_ids</code> on ArguAna, same title+body doc text as the recorded runs. Our previously published 0.6705 turns out to be the <code data-el="tk-foot-c4" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">expand=True</code> variant; plain is 0.6679. Harness: <code data-el="tk-foot-c5" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">bm25_vs_pip_bench.py</code> and <code data-el="tk-foot-c6" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">qtf_law_bench.py</code>. The tokenizer is now installable on its own — <a data-el="tk-foot-a" href="https://pypi.org/project/lecore-bm25/">pip install lecore-bm25</a>, MIT, credit to AnOversizedMooseWithSocks, whose code it is.</p>
   </section>
 
+
+  <section data-el="mc-section" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
+    <div data-el="mc-head" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px">
+      <span data-el="mc-num" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">10</span>
+      <h2 data-el="mc-h2" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">"Raise k" is one lever, and it answers one question in three</h2>
+      <span data-el="mc-pill" style="font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:#0a0b0d; background:#ff7a55; padding:5px 10px">against ourselves</span>
+    </div>
+
+    <p data-el="mc-intro" style="margin:0 0 34px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Every k-curve above — §07, §08 — measures the same task: <strong data-el="mc-intro-s" style="color:#f4f2ec; font-weight:600">one needle, one haystack, is it in the top k</strong>. On that task raising k genuinely rescues recall, and we leaned on it. So we asked what happens when memory is asked to do the other things memory does: notice a fact was <em data-el="mc-intro-e1" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">replaced</em>, gather a fact that is <em data-el="mc-intro-e2" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">scattered</em>, and follow one that <em data-el="mc-intro-e3" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">points somewhere else</em>. 800 lines, 200 docs, 32 trials per cell, k from 8 to 128, leCore against a substring-matching floor.</p>
+
+    <div data-el="mc-grid" style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:#1e222a; border:1px solid #1e222a; margin-bottom:36px">
+      <div data-el="mc-c1" style="background:#0e1014; padding:26px 24px; display:flex; flex-direction:column; gap:11px">
+        <div data-el="mc-c1-t" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:#ff5f5f">Supersession — k does nothing</div>
+        <div data-el="mc-c1-n" style="font-family:'IBM Plex Mono',monospace; font-size:30px; color:#ff5f5f; line-height:1">0.000</div>
+        <p data-el="mc-c1-p" style="margin:0; font-size:14px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Live fact ranked first, at <em data-el="mc-c1-e" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:16px; color:#f4f2ec">every</em> k from 8 to 128 and every revision count from 1 to 8. Not "degrades" — flat zero. The live fact is <strong data-el="mc-c1-s" style="color:#f4f2ec; font-weight:600">already inside k</strong> (1.000); it is simply ranked below the dead ones. More k retrieves more corpses.</p>
+      </div>
+      <div data-el="mc-c2" style="background:#0e1014; padding:26px 24px; display:flex; flex-direction:column; gap:11px">
+        <div data-el="mc-c2-t" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:#d8ff4f">Aggregation — k is exactly right</div>
+        <div data-el="mc-c2-n" style="font-family:'IBM Plex Mono',monospace; font-size:30px; color:#d8ff4f; line-height:1">k / n</div>
+        <p data-el="mc-c2-p" style="margin:0; font-size:14px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Recall of an n-item set is <strong data-el="mc-c2-s" style="font-family:'IBM Plex Mono',monospace; color:#f4f2ec">min(1, k/n)</strong>, dead on: 8 of 16 = .500, 8 of 32 = .250, 8 of 64 = .125. Nothing is mis-ranked, the window is just too small. Set k above the fan-out and it is perfect. This is the lever working as advertised.</p>
+      </div>
+      <div data-el="mc-c3" style="background:#0e1014; padding:26px 24px; display:flex; flex-direction:column; gap:11px">
+        <div data-el="mc-c3-t" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:#ffc75f">Multi-hop — wrong lever, cheap fix</div>
+        <div data-el="mc-c3-n" style="font-family:'IBM Plex Mono',monospace; font-size:30px; color:#ffc75f; line-height:1">.09 → .72</div>
+        <p data-el="mc-c3-p" style="margin:0; font-size:14px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Both hops in one shot, k=8 → k=128. Sixteen times the context to still miss a quarter of them. Query <em data-el="mc-c3-e" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:16px; color:#f4f2ec">twice</em> instead — hop one, then hop two — and it is <strong data-el="mc-c3-s" style="color:#f4f2ec; font-weight:600">1.000 at every k, including 8</strong>. The lever was "ask again", not "look wider".</p>
+      </div>
+    </div>
+
+    <div data-el="mc-mech" style="border-left:2px solid #ff5f5f; background:#120b0b; padding:26px 30px; margin-bottom:32px">
+      <div data-el="mc-mech-t" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#ff5f5f; margin-bottom:14px">Why the dead fact wins — and why this is not a leCore bug</div>
+      <p data-el="mc-mech-p1" style="margin:0 0 16px; max-width:88ch; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">The vault code is set in 2019 and changed four times. Ask <code data-el="mc-mech-c1" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#d8ff4f">"what is the current vault access code?"</code> and you get the 2019 one, 100% of the time. Two things cause it, and neither is fixable with k:</p>
+      <p data-el="mc-mech-p2" style="margin:0 0 16px; max-width:88ch; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty"><strong data-el="mc-mech-s1" style="color:#f4f2ec; font-weight:600">The word "current" matches nothing.</strong> No document contains it. There is no recency term to score, so the query's one temporal word is dead weight.</p>
+      <p data-el="mc-mech-p3" style="margin:0 0 16px; max-width:88ch; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty"><strong data-el="mc-mech-s2" style="color:#f4f2ec; font-weight:600">The dead fact is phrased more tersely.</strong> The original reads "the vault access code is X"; each revision reads "has been changed to Y". Those extra tokens lengthen the document, and BM25's length normalisation penalises exactly that. The superseded version wins on <em data-el="mc-mech-e" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:17px; color:#f4f2ec">brevity</em>. Phrase the revisions identically and all versions tie to the bit, and insertion order decides instead — which is oldest-first. Neither route encodes recency.</p>
+      <p data-el="mc-mech-p4" style="margin:0; max-width:88ch; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">Which is why the honest headline is not "leCore fails": <strong data-el="mc-mech-s3" style="color:#f4f2ec; font-weight:600">the substring floor fails identically</strong>, 0.000 across the board. BM25 scores relevance. Supersession is a question about time. Any pure-relevance ranker — ours, pip's, or a vector index — answers it wrong unless something outside the ranker carries the timestamp. Our determinism guarantee makes it worse in one specific way: a coin-flipping ranker would get it right sometimes, and we get it wrong reproducibly.</p>
+    </div>
+
+    <div data-el="mc-take" style="border-left:2px solid #d8ff4f; background:#101207; padding:26px 30px">
+      <div data-el="mc-take-t" style="font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#d8ff4f; margin-bottom:14px">What this changes about the rest of the page</div>
+      <p data-el="mc-take-p" style="margin:0 0 14px; max-width:88ch; font-size:16px; line-height:1.7; color:#c6cad0; text-wrap:pretty">The k-curves in §07 and §08 stand — they were measured honestly, and on the task they measure, k is the right dial. What was never true is the generalisation we let it imply. Read them as: <strong data-el="mc-take-s" style="color:#f4f2ec; font-weight:600">"if the fact is in there once, raise k and you will find it."</strong> Not as a claim about memory.</p>
+      <p data-el="mc-take-p2" style="margin:0; max-width:88ch; font-size:16px; line-height:1.7; color:#8d939b; text-wrap:pretty">Fixes we have not shipped and are not claiming: a recency prior at scoring time, or key-level dedupe at write time so a superseded fact stops being retrievable at all. Both are outside BM25. The multi-hop result at least ships today — two queries, any k, 1.000. Harness: <code data-el="mc-take-c" style="font-family:'IBM Plex Mono',monospace; font-size:14px; color:#c6cad0">memory_consistency_bench.py</code>, 32 trials per cell, both rankers, seeds recorded.</p>
+    </div>
+  </section>
+
   <section data-el="section-451" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-452" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:14px">
-      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">10</span>
+      <span data-el="span-453" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">11</span>
       <h2 data-el="h2-454" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Scorecard on the counterclaims</h2>
     </div>
     <p data-el="p-455" style="margin:0 0 40px; max-width:80ch; font-size:17px; line-height:1.65; color:#b9bcc2; text-wrap:pretty">Three people told us we were wrong about something. Read each against the actual claim: <strong data-el="strong-456" style="color:#f4f2ec; font-weight:600">much cheaper, and usable where the alternative cannot run at all</strong>. A confirmed counterclaim is only a defeat if it contradicts something we asserted — several of these are true <em data-el="em-457" style="font-family:'Instrument Serif',serif; font-style:italic; font-size:19px; color:#f4f2ec">and</em> were priced in from the start.</p>
@@ -1237,7 +1343,7 @@ rank_bm25: for q in query:                       <span data-el="tk-loss-c2" styl
   
   <section data-el="section-525" style="max-width:1180px; margin:0 auto; padding:0 40px 110px">
     <div data-el="div-526" style="display:flex; align-items:baseline; gap:20px; border-top:1px solid #2a2f37; padding-top:22px; margin-bottom:40px">
-      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">11</span>
+      <span data-el="span-527" style="font-family:'Instrument Serif',serif; font-size:52px; line-height:1; color:#3d434c">12</span>
       <h2 data-el="h2-528" style="font-family:'Instrument Serif',serif; font-weight:400; font-size:46px; line-height:1.05; letter-spacing:-0.01em; margin:0; color:#f4f2ec; flex:1">Not built yet</h2>
     </div>
     <div data-el="div-529" style="display:flex; flex-direction:column; gap:1px; background:#1e222a; border:1px solid #1e222a">
