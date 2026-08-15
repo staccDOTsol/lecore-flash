@@ -197,6 +197,42 @@ def _query_chunks(text: str, toks, width: int = _CHUNK, cap: int = _MAX_CHUNKS):
     return out
 
 
+# RECALL BUDGET (leCore 0.2.15 "recall-budgeted vector index").
+#
+# The forest is an APPROXIMATE structure whose recall DEGRADES with N — measured
+# upstream on unstructured data: recall@1 vs exact is 0.93 at 5k, 0.59 at 50k,
+# 0.51 at 200k. Silently answering half-right at scale is the opposite of what
+# this service claims, so we hand Index a budget: it measures recall ON THIS DATA
+# at first forest use and falls back to the exact scan when the measurement comes
+# in under budget, recording why in `index.recall_note`.
+#
+# 0.95 is deliberately strict — retrieval quality is the product. Override with
+# HRR_RECALL_BUDGET; set it empty to restore leCore's unbudgeted default.
+def _recall_budget():
+    raw = os.environ.get("HRR_RECALL_BUDGET", "0.95").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return 0.95
+
+
+def _new_index(M, labels):
+    """Index(...) with the recall budget applied, tolerating older leCore.
+
+    A vendored tree without recall_budget must keep working rather than crash the
+    ranker — this service fails closed on a MISSING Index, not on an older one.
+    """
+    budget = _recall_budget()
+    if budget is None:
+        return Index(M, labels=labels)
+    try:
+        return Index(M, labels=labels, recall_budget=budget)
+    except TypeError:
+        return Index(M, labels=labels)
+
+
 def _index_hits(q: np.ndarray, vecs: list, labels: list, top_k: int):
     """CAPABILITIES.md Index (search): Index(vectors, labels).nearest(q, k).
 
@@ -209,7 +245,7 @@ def _index_hits(q: np.ndarray, vecs: list, labels: list, top_k: int):
     q = np.asarray(q, dtype=np.float32)
     if float(np.linalg.norm(q)) == 0.0:
         return []
-    return Index(M, labels=labels).nearest(q, k=max(1, top_k))
+    return _new_index(M, labels).nearest(q, k=max(1, top_k))
 
 
 def rank_bm25(query: str, items: list, top_k: int = 8):
@@ -318,7 +354,7 @@ def build_vec_index(items: list):
     M = np.vstack([a for _, a, _ in indexed]).astype(np.float32)
     labels = [lab for _, _, lab in indexed]
     by_lab = {lab: it for it, _, lab in indexed}
-    return Index(M, labels=labels), by_lab
+    return _new_index(M, labels), by_lab
 
 
 def rank_stored(query: str, items: list, top_k: int = 8, prebuilt=None):

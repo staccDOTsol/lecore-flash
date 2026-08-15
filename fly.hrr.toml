@@ -1,0 +1,44 @@
+# leCore HRR sidecar (app `lecore-hrr`) — its own config, separate from
+# fly.toml, which belongs to `lecore-front`.
+#
+# WHY THIS FILE EXISTS: deploying the sidecar with no config (or with the front
+# door's) makes flyctl stop and warn that machine 286d2d7cde7778 "has a volume
+# mounted but app config does not specify a volume" — releasing that way risks
+# detaching /data/hrr, which is where every bound corpus lives. The mount below
+# is what the running machine already has (vol hrr_data, 500GB, iad).
+app = "lecore-hrr"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.hrr"
+
+[env]
+  HRR_DATA_DIR = "/data/hrr"
+
+[mounts]
+  source = "hrr_data"
+  destination = "/data/hrr"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # ALWAYS ON: the zoo's gateway calls this synchronously on every leCore-routed
+  # request. A cold start on the request path is a user-visible stall, and the
+  # corpus cache in memory is lost on every stop.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  # MATCHES THE RUNNING MACHINE — read from `fly machine status`, not assumed:
+  # CPU Kind performance, vCPUs 8, Memory 16384. Writing a smaller size here
+  # does not fail loudly, it silently RESIZES the machine on the next release
+  # (a guessed performance-2x would have cut this to 2 vCPU / 4GB).
+  size = "performance-8x"
