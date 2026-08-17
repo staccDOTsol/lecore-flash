@@ -14,6 +14,13 @@ UPSTREAM = (os.environ.get("UPSTREAM_OPENAI_BASE_URL") or "").rstrip("/")
 UPSTREAM_KEY = os.environ.get("UPSTREAM_OPENAI_API_KEY") or "sk-lecore-dogfood"
 DEFAULT_MODEL = os.environ.get("MODEL_ID", "deepseek-v4-flash")
 CTX = int(os.environ.get("CLIENT_CONTEXT_LENGTH") or "8000000")
+# What ATTENTION actually sees in one forward pass — NOT the same number as CTX.
+# CTX is the client-usable ceiling reached via spill / POST /v1/hrr/bind; this is
+# the transformer's real window. Reporting CTX for both told every SDK it could
+# size a single forward pass at 128M tokens, which fails, and it contradicted our
+# own model card — the card carefully separates the two and the API did not.
+# Kept in sync with responder.py, which already had this right.
+MAX_MODEL_LEN = int(os.environ.get("MAX_MODEL_LEN") or "131072")
 
 app = FastAPI(title="lecore facade")
 HTTP = httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0))
@@ -36,7 +43,7 @@ async def models():
                 "created": 1710000000,
                 "owned_by": "lecore",
                 "context_length": CTX,
-                "max_model_len": CTX,
+                "max_model_len": MAX_MODEL_LEN,
                 "architecture": {
                     "modality": "text->text",
                     "instruct_type": "deepseek",
